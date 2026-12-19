@@ -173,7 +173,7 @@ execFileSync("ffmpeg", [
   "error",
   "-i",
   audioFile,
-  ...(NOISE_BED ? ["-f", "lavfi", "-t", String(total), "-i", "anoisesrc=color=pink:amplitude=0.065:sample_rate=48000"] : []),
+  ...(NOISE_BED ? ["-f", "lavfi", "-t", String(total), "-i", "anoisesrc=color=pink:amplitude=0.11:sample_rate=48000"] : []),
   "-vn",
   "-filter_complex",
   NOISE_BED
