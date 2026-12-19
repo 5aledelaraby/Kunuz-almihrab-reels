@@ -15,7 +15,7 @@ import { PROPHETS, TAFSIR_AYAT } from "../shared/content.mjs";
 const repo = path.resolve(import.meta.dirname, "../..");
 const require = createRequire(path.join(repo, "package.json"));
 const [slot, out, stateFile] = process.argv.slice(2);
-const SLOTS = ["p1", "p2", "p3", "p4", "p5", "i1", "i2", "i3", "i4", "i5"];
+const SLOTS = ["p1", "p2", "p3", "p4", "p5", "i1", "i2", "i3", "t1", "t2", "t3", "t4"];
 if (!SLOTS.includes(slot) || !out || !stateFile) {
   console.error("usage: publish-post.mjs <p1..p5> <outDir> <stateFile>");
   process.exit(2);
@@ -34,21 +34,21 @@ if (state.reels.some((r) => r.key === key && r.status === "published")) {
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
 // i1..i5: the same kinds in another language (a different one each post); the Quran text stays Arabic
-const LG = slot.startsWith("i") ? LANGS[(dayNo * 5 + Number(slot[1]) - 1) % LANGS.length] : null;
+const LG = slot.startsWith("i") || ["t3", "t4"].includes(slot) ? LANGS[(dayNo * 5 + SLOTS.indexOf(slot)) % LANGS.length] : null;
 const dateObj = new Date(date + "T12:00:00Z");
 const hijri = hijriOf(dateObj);
 
 // Passages about the Prophets: the question is only a hook, the answer is the verse itself (Tanzil text, verbatim).
 
 
-const kind = ["p1", "p3", "p5", "i1", "i3", "i5"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : "surah";
+const kind = ["p1", "p3", "p5", "i1", "i3"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : slot.startsWith("t") ? "link" : "surah";
 const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
 
 let card; // {title, hook, body, foot}
 let caption;
 let surahNo;
 if (kind === "prophet") {
-  const k = Math.floor(n / SLOTS.length) * 3 + ["p1", "p3", "p5", "i1", "i3", "i5"].indexOf(slot);
+  const k = Math.floor(n / SLOTS.length) * 3 + ["p1", "p3", "p5", "i1", "i3"].indexOf(slot);
   const [name, salam, hook, s, from, to] = PROPHETS[k % PROPHETS.length];
   const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
     .split("\n")
@@ -91,11 +91,26 @@ if (kind === "prophet") {
       text,
       `${LG.prophetTitle(nm, pb)} · ${where}`,
       LG.textSrc,
-      `${LG.read} https://kunuzalmihrab.com/${LG.site}/quran/${s}`,
+      `${LG.read} https://kunuzalmihrab.com/${LG.code}/quran/${s}`,
       "كنوز المحراب · Kunuz Al-Mihrab · kunuzalmihrab.com",
       intlHashtags(LG, n, LG.pTag),
     ].join("\n\n");
   }
+} else if (kind === "link") {
+  // a text post that points to one section of the site: the section's own name and the site's own tagline
+  const SITE = JSON.parse(readFileSync(path.join(repo, "data/site-sections.json"), "utf8"));
+  const k = Math.floor(n / SLOTS.length) * 4 + ["t1", "t2", "t3", "t4"].indexOf(slot);
+  const sec = SITE.sections[(k * 5) % SITE.sections.length]; // 5 and 17 share no factor: every section in turn
+  const lc = LG ? LG.code : "ar";
+  const label = sec.label[lc];
+  if (!label) throw new Error(`no label for ${sec.href} in ${lc}`);
+  const linkLocale = sec.full && lc !== "ar" ? "en" : lc;
+  const url = `https://kunuzalmihrab.com/${linkLocale}${sec.href}`;
+  surahNo = 0;
+  caption = LG
+    ? [`${LG.discover}${label}`, SITE.tagline[lc], url, intlHashtags(LG, n, LG.tags[0])].join("\n\n")
+    : [`جرّبت قسم «${label}» في كنوز المحراب؟`, SITE.tagline.ar, url, "كنوز المحراب · kunuzalmihrab.com", hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #موقع_إسلامي"].join("\n\n");
+  card = null;
 } else if (kind === "tafsir") {
   const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
     .split("\n")
@@ -131,7 +146,7 @@ if (kind === "prophet") {
   }
   if (!done) throw new Error("no ayah with a usable Muyassar text");
 } else {
-  const k = Math.floor(n / SLOTS.length) * 2 + (slot === "i4" ? 1 : 0);
+  const k = Math.floor(n / SLOTS.length) * 2 + (slot === "i2" ? 1 : 0);
   surahNo = ((k * 7) % 114) + 1; // 7 and 114 share no factor: every surah comes up once in 114 posts
   const res = await fetch(`https://api.quran.com/api/v4/chapters/${surahNo}?language=ar`);
   if (!res.ok) throw new Error(`chapters API HTTP ${res.status}`);
@@ -158,13 +173,17 @@ if (kind === "prophet") {
       `${LG.surahHook} — ${LG.surahTitle(nm)}`,
       `• ${lines.join("\n• ")}`,
       LG.src,
-      `${LG.read} https://kunuzalmihrab.com/${LG.site}/quran/${c.id}`,
+      `${LG.read} https://kunuzalmihrab.com/${LG.code}/quran/${c.id}`,
       "كنوز المحراب · Kunuz Al-Mihrab · kunuzalmihrab.com",
       intlHashtags(LG, n, LG.sTag),
     ].join("\n\n");
   }
 }
 
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+const png = path.join(out, "post.png");
+if (card) {
 // ---- image (1080x1350), Playwright ----
 const font = (rel) => pathToFileURL(path.join(repo, "node_modules/@fontsource", rel)).href;
 const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -195,17 +214,15 @@ html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidde
 </style><div class="bg"></div><div class="top">${esc(card.title)}</div><div class="hook">${esc(card.hook)}</div>
 <div class="body">${esc(card.body)}</div>${card.tafsir ? `<div class="taf">${esc(card.tafsir)}</div>` : ""}<div class="foot">${esc(card.foot)}</div>
 <div class="band"><div class="n">كنوز المحراب</div><div class="u">kunuzalmihrab.com</div></div>`;
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
 writeFileSync(path.join(out, "card.html"), html);
 const { chromium } = require("playwright");
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1080, height: 1350 } });
 await page.goto(pathToFileURL(path.join(out, "card.html")).href);
 await page.evaluate(() => document.fonts.ready);
-const png = path.join(out, "post.png");
 await page.screenshot({ path: png });
 await browser.close();
+}
 writeFileSync(path.join(out, "caption.txt"), caption);
 log(`kind ${kind}, surah ${surahNo}, image and caption ready (${caption.length} chars)`);
 
@@ -242,11 +259,16 @@ try {
     pageId = pick.id;
     token = pick.access_token;
   }
-  const form = new FormData();
-  form.set("source", new Blob([readFileSync(png)], { type: "image/png" }), "post.png");
-  form.set("caption", caption);
-  form.set("published", "true");
-  const r = await jf(`${G}/${pageId}/photos`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form }, "photo");
+  let r;
+  if (kind === "link") {
+    r = await jf(`${G}/${pageId}/feed`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: new URLSearchParams({ message: caption, published: "true" }) }, "feed");
+  } else {
+    const form = new FormData();
+    form.set("source", new Blob([readFileSync(png)], { type: "image/png" }), "post.png");
+    form.set("caption", caption);
+    form.set("published", "true");
+    r = await jf(`${G}/${pageId}/photos`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form }, "photo");
+  }
   entry.postId = String(r.post_id ?? r.id);
   entry.status = "published";
   log("published " + entry.postId);

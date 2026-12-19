@@ -1,0 +1,270 @@
+{
+ "sections": [
+  {
+   "href": "/quran",
+   "full": false,
+   "label": {
+    "ar": "القرآن الكريم",
+    "en": "The Holy Quran",
+    "ms": "Al-Quran",
+    "id": "Al-Qur'an",
+    "tr": "Kur'an-ı Kerim",
+    "fr": "Le Saint Coran",
+    "es": "El Sagrado Corán",
+    "ur": "قرآن کریم",
+    "fa": "قرآن کریم"
+   }
+  },
+  {
+   "href": "/quran/page/1",
+   "full": true,
+   "label": {
+    "ar": "المصحف",
+    "en": "Mushaf",
+    "ms": "Mushaf",
+    "id": "Mushaf",
+    "tr": "Mushaf",
+    "fr": "Moushaf",
+    "es": "Mushaf",
+    "ur": "مصحف",
+    "fa": "مصحف"
+   }
+  },
+  {
+   "href": "/reciters",
+   "full": false,
+   "label": {
+    "ar": "القرّاء",
+    "en": "Reciters",
+    "ms": "Qari",
+    "id": "Qari",
+    "tr": "Kâriler",
+    "fr": "Récitateurs",
+    "es": "Recitadores",
+    "ur": "قراء",
+    "fa": "قاریان"
+   }
+  },
+  {
+   "href": "/radio",
+   "full": false,
+   "label": {
+    "ar": "إذاعة القرآن",
+    "en": "Quran radio",
+    "ms": "Radio Al-Quran",
+    "id": "Radio Al-Qur'an",
+    "tr": "Kur'an radyosu",
+    "fr": "Radio du Coran",
+    "es": "Radio del Corán",
+    "ur": "قرآن ریڈیو",
+    "fa": "رادیو قرآن"
+   }
+  },
+  {
+   "href": "/khatma",
+   "full": false,
+   "label": {
+    "ar": "ختمة القرآن",
+    "en": "Khatma planner",
+    "ms": "Khatam Al-Quran",
+    "id": "Khatam Al-Qur'an",
+    "tr": "Hatim",
+    "fr": "Khatma (lecture complète)",
+    "es": "Completar el Corán",
+    "ur": "ختم قرآن",
+    "fa": "ختم قرآن"
+   }
+  },
+  {
+   "href": "/topics",
+   "full": false,
+   "label": {
+    "ar": "مواضيع القرآن",
+    "en": "Quran topics",
+    "ms": "Tema Al-Quran",
+    "id": "Tema Al-Qur'an",
+    "tr": "Kur'an'daki konular",
+    "fr": "Thèmes du Coran",
+    "es": "Temas del Corán",
+    "ur": "قرآن کے موضوعات",
+    "fa": "موضوعات قرآن"
+   }
+  },
+  {
+   "href": "/duas",
+   "full": false,
+   "label": {
+    "ar": "«ربّنا» في القرآن",
+    "en": "“Our Lord” in the Quran",
+    "ms": "«Rabbana» dalam al-Quran",
+    "id": "«Rabbana» dalam Al-Qur'an",
+    "tr": "Kur'an'da «Rabbimiz»",
+    "fr": "« Notre Seigneur » dans le Coran",
+    "es": "«Señor nuestro» en el Corán",
+    "ur": "قرآن میں «ربنا»",
+    "fa": "«ربّنا» در قرآن"
+   }
+  },
+  {
+   "href": "/media",
+   "full": false,
+   "label": {
+    "ar": "فيديو الآيات",
+    "en": "Ayah video maker",
+    "ms": "Video ayat",
+    "id": "Pembuat video ayat",
+    "tr": "Ayet videosu",
+    "fr": "Vidéos de versets",
+    "es": "Vídeos de aleyas",
+    "ur": "آیات کی ویڈیو",
+    "fa": "ویدیوی آیات"
+   }
+  },
+  {
+   "href": "/hifz",
+   "full": false,
+   "label": {
+    "ar": "الحفظ والتسميع",
+    "en": "Memorize",
+    "ms": "Hafazan",
+    "id": "Hafalan",
+    "tr": "Ezber",
+    "fr": "Mémorisation",
+    "es": "Memorizar",
+    "ur": "حفظ و دہرائی",
+    "fa": "حفظ قرآن"
+   }
+  },
+  {
+   "href": "/tajweed",
+   "full": true,
+   "label": {
+    "ar": "تعليم التجويد",
+    "en": "Learn tajweed",
+    "ms": "Belajar tajwid",
+    "id": "Belajar tajwid",
+    "tr": "Tecvid öğren",
+    "fr": "Apprendre le tajwid",
+    "es": "Aprende tajwid",
+    "ur": "تجوید سیکھیں",
+    "fa": "آموزش تجوید"
+   }
+  },
+  {
+   "href": "/games",
+   "full": false,
+   "label": {
+    "ar": "اختبر حفظك",
+    "en": "Test your memorization",
+    "ms": "Uji hafalan anda",
+    "id": "Uji hafalan Anda",
+    "tr": "Ezberini sına",
+    "fr": "Testez votre mémorisation",
+    "es": "Pon a prueba tu memorización",
+    "ur": "اپنا حفظ جانچیں",
+    "fa": "حفظت را بسنج"
+   }
+  },
+  {
+   "href": "/hadith",
+   "full": false,
+   "label": {
+    "ar": "الأحاديث",
+    "en": "Hadith",
+    "ms": "Hadis",
+    "id": "Hadis",
+    "tr": "Hadis",
+    "fr": "Hadith",
+    "es": "Hadiz",
+    "ur": "حدیث",
+    "fa": "حدیث"
+   }
+  },
+  {
+   "href": "/adhkar",
+   "full": false,
+   "label": {
+    "ar": "الأذكار",
+    "en": "Adhkar",
+    "ms": "Zikir",
+    "id": "Zikir",
+    "tr": "Zikirler",
+    "fr": "Adhkar",
+    "es": "Adhkar",
+    "ur": "اذکار",
+    "fa": "اذکار"
+   }
+  },
+  {
+   "href": "/prayer",
+   "full": false,
+   "label": {
+    "ar": "مواقيت الصلاة",
+    "en": "Prayer times",
+    "ms": "Waktu solat",
+    "id": "Jadwal salat",
+    "tr": "Namaz vakitleri",
+    "fr": "Heures de prière",
+    "es": "Horarios de oración",
+    "ur": "اوقاتِ نماز",
+    "fa": "اوقات نماز"
+   }
+  },
+  {
+   "href": "/search",
+   "full": false,
+   "label": {
+    "ar": "البحث",
+    "en": "Search",
+    "ms": "Cari",
+    "id": "Cari",
+    "tr": "Ara",
+    "fr": "Recherche",
+    "es": "Buscar",
+    "ur": "تلاش",
+    "fa": "جستجو"
+   }
+  },
+  {
+   "href": "/explore",
+   "full": false,
+   "label": {
+    "ar": "استكشف",
+    "en": "Explore",
+    "ms": "Teroka",
+    "id": "Jelajahi",
+    "tr": "Keşfet",
+    "fr": "Explorer",
+    "es": "Explorar",
+    "ur": "دریافت کریں",
+    "fa": "کاوش"
+   }
+  },
+  {
+   "href": "/encyclopedia",
+   "full": true,
+   "label": {
+    "ar": "الموسوعة",
+    "en": "Encyclopedia",
+    "ms": "Ensiklopedia",
+    "id": "Ensiklopedia",
+    "tr": "Ansiklopedi",
+    "fr": "Encyclopédie",
+    "es": "Enciclopedia",
+    "ur": "انسائیکلوپیڈیا",
+    "fa": "دانشنامه"
+   }
+  }
+ ],
+ "tagline": {
+  "ar": "قرآنك وعلمك… في جيبك",
+  "en": "Your Quran and knowledge, right in your pocket",
+  "ms": "Al-Quran dan ilmu anda, dalam poket",
+  "id": "Al-Qur'an dan ilmu Anda, dalam genggaman",
+  "tr": "Kur'an'ınız ve ilminiz cebinizde",
+  "fr": "Votre Coran et votre savoir, dans votre poche",
+  "es": "Tu Corán y tu saber, en tu bolsillo",
+  "ur": "آپ کا قرآن اور علم، آپ کی جیب میں",
+  "fa": "قرآن و دانش شما، در جیبتان"
+ }
+}
