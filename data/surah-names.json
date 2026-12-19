@@ -16,6 +16,18 @@
   "nameArabic": "الأعراف"
  },
  {
+  "number": 9,
+  "nameArabic": "التوبة"
+ },
+ {
+  "number": 11,
+  "nameArabic": "هود"
+ },
+ {
+  "number": 12,
+  "nameArabic": "يوسف"
+ },
+ {
   "number": 13,
   "nameArabic": "الرعد"
  },
@@ -34,6 +46,10 @@
  {
   "number": 18,
   "nameArabic": "الكهف"
+ },
+ {
+  "number": 19,
+  "nameArabic": "مريم"
  },
  {
   "number": 20,
@@ -56,8 +72,24 @@
   "nameArabic": "الفرقان"
  },
  {
+  "number": 26,
+  "nameArabic": "الشعراء"
+ },
+ {
+  "number": 27,
+  "nameArabic": "النمل"
+ },
+ {
+  "number": 28,
+  "nameArabic": "القصص"
+ },
+ {
   "number": 29,
   "nameArabic": "العنكبوت"
+ },
+ {
+  "number": 37,
+  "nameArabic": "الصافات"
  },
  {
   "number": 39,
@@ -94,6 +126,10 @@
  {
   "number": 67,
   "nameArabic": "الملك"
+ },
+ {
+  "number": 71,
+  "nameArabic": "نوح"
  },
  {
   "number": 78,
