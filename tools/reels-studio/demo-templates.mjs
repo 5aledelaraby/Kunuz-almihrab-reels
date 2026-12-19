@@ -119,19 +119,25 @@ if (process.env.FLOWER_JSON) {
     const words = v.textUthmani.split(/\s+/).filter(Boolean);
     const ph = phrase.split(/\s+/).map(norm);
     for (let i = 0; i + ph.length <= words.length; i++)
-      if (ph.every((p, k) => norm(words[i + k]) === p || (k === 0 && norm(words[i]) === "و" + p))) return words.slice(i, i + ph.length).join(" ");
+      if (ph.every((p, k) => norm(words[i + k]) === p || (k === 0 && norm(words[i]) === "و" + p))) return { label: words.slice(i, i + ph.length).join(" "), idx: i, n: words.length };
     return null;
   };
   const tv = verses.map((v) => [v, find(v, F.title)]).find((x) => x[1]);
+  if (tv) tv[1] = tv[1].label;
   if (!tv) fail(`flower title not found in the passage: ${F.title}`);
   flower = {
     title: tv[1],
     petals: F.petals.map((p) => {
       const v = verses.find((x) => x.key === p.key);
-      const label = v && find(v, p.phrase);
-      if (!label) fail(`flower phrase not found in ${p.key}: ${p.phrase}`);
-      const at = timeline.find((x) => x.key === p.key).start;
-      return { label, at: Math.max(0, at - 0.25) };
+      const hit = v && find(v, p.phrase);
+      if (!hit) fail(`flower phrase not found in ${p.key}: ${p.phrase}`);
+      const tl = timeline.find((x) => x.key === p.key);
+      // the petal opens when its first word is recited (the ayah's start when per-word timing is not available)
+      const ti = hit.idx - (hit.n - tl.words.length);
+      let at = ti >= 0 && tl.words[ti] ? tl.words[ti].from : tl.start;
+      // without per-word timing, place the petal by the position of its first word inside the ayah's own time span
+      if (tl.words.every((w) => w.from === tl.start)) at = tl.start + (tl.end - tl.start) * (hit.idx / hit.n);
+      return { label: hit.label, at: Math.max(0, at - 0.25) };
     }),
   };
 }

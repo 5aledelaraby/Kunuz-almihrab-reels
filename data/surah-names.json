@@ -92,6 +92,10 @@
   "nameArabic": "العنكبوت"
  },
  {
+  "number": 31,
+  "nameArabic": "لقمان"
+ },
+ {
   "number": 37,
   "nameArabic": "الصافات"
  },
@@ -106,6 +110,10 @@
  {
   "number": 41,
   "nameArabic": "فصلت"
+ },
+ {
+  "number": 42,
+  "nameArabic": "الشورى"
  },
  {
   "number": 50,

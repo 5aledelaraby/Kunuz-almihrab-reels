@@ -102,6 +102,9 @@ test("every flower petal phrase is a run of words of its own ayah", () => {
       .split("\n").filter((l) => l && !l.startsWith("#")).map((l) => { const [s, a, ...t] = l.split("|"); return [`${s}:${a}`, t.join("|")]; }),
   );
   for (const f of FLOWER_PASSAGES) {
+    const inText = (phrase, keys) => keys.some((k) => { const w = text.get(k).split(/\s+/).map(norm), q = phrase.split(/\s+/).map(norm); return w.some((_, i) => q.every((c, j) => w[i + j] === c || (j === 0 && w[i + j] === "و" + c))); });
+    const keys = []; for (let a = f.from; a <= f.to; a++) keys.push(`${f.surah}:${a}`);
+    assert.ok(inText(f.title, keys), `title "${f.title}" not found in ${f.surah}:${f.from}-${f.to}`);
     assert.ok(f.petals.length >= 3 && f.petals.length <= 8, `${f.surah}:${f.from} has ${f.petals.length} petals`);
     for (const [key, phrase] of f.petals) {
       const [s, a] = key.split(":").map(Number);
