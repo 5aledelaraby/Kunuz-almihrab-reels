@@ -26,7 +26,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 - Manual run: Actions > Reels > Run workflow, pick a slot and `dry` (renders and checks, posts nothing, keeps the result for a day) or `publish`.
 - **Pause everything:** set `REELS_MODE` to anything but `publish`.
 - **Remove a reciter** (for example after a copyright claim): delete its id from `config/reciters.json`.
-- **Reciters in use (2026-12-20): only id 9.** Reels with ids 7, 3 and 161 had a ~0.8 s audio dropout at the first pause when played on the owner's phone (the files themselves are clean). Id 7 was clean with a faint noise bed (`ENCODE_B=2`, tests only), but the owner found the noise too loud. Id 10 is untested. Add an id back only after a test Reel with it plays clean.
+- **Reciters in use (2026-12-20): EveryAyah only.** Earlier Reels with Quran Foundation reciters 7, 3 and 161 had a ~0.8 s dropout on the owner's phone, but the files are clean and the diagnostic Reels x1 (Quran Foundation reciters) and x2 (EveryAyah reciters) both played without a dropout, so the cause is still unknown. On the owner's decision every Reel, Story and post uses the nine EveryAyah reciters in `config/reciters.json`. If a dropout comes back, note the slot and reciter from the run log and remove that reciter.
 - **Add or change content:** edit `tools/shared/content.mjs` (lists of passages and Prophet stories). `npm test` checks that every ayah exists in the Tanzil file and that every Prophet has a name in every language.
 - Checks: `npm test` runs on every push (`check.yml`). `health.yml` runs daily and fails (GitHub emails the owner) if the token stops working, nothing was published in 26 hours, or most attempts failed.
 
@@ -47,7 +47,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 
 - `everyayah.com` is operated by Quran Foundation, so its per-ayah recordings are used as an extra reciter source. A reciter is written `ea:<folder>` in `config/reciters.json` (for example `ea:Minshawy_Murattal_128kbps`), with its Arabic name in `names`.
 - EveryAyah has no word timing, so these Reels show each ayah as a whole (the flower template spreads its petals evenly over the ayah). Each ayah file is downloaded for the run only, trimmed of silence at both ends and joined; nothing is stored in the repository.
-- An offline scan of 32 EveryAyah reciters (40 ayat each) found no digital silence inside any file. That does not explain the dropout heard on Facebook with Quran Foundation reciter 7, so no `ea:` reciter is enabled yet. Dispatch slot `x2` publishes one diagnostic Reel with nine of them (see `test_everyayah`); an `ea:` id goes into `enabled` only after it has played cleanly on a phone.
+- An offline scan of 32 EveryAyah reciters (40 ayat each) found no digital silence inside any file. The x2 diagnostic Reel (nine of them, 2026-12-20) played on the owner's phone with no dropout, and he decided to use them for everything. Dispatch slot `x2` can be run again to re-check; `test_everyayah` in `config/reciters.json` is its list.
 - Caption: reciter name and «بيانات القرآن مقدّمة من Quran Foundation». Quran Foundation advised checking each recording's licence with its rights holder.
 
 ## Known limits
