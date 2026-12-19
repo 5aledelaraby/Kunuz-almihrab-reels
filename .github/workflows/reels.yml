@@ -4,50 +4,22 @@ name: Reels
 #   Scheduled: only when the repository variable REELS_MODE is exactly "publish". Set it to anything else to pause.
 #   Manual (Actions > Reels > Run workflow): choose slot and mode. "dry" renders and checks but posts nothing and
 #   keeps the finished video as an artifact for one day; "publish" posts it publicly.
-# Ten Reels a day: five Quran slots (am, s2, s3, s4, pm; run at :30) and five dua slots (d1..d5; run at :00), each with three possible start times; each day one of the three
-# is the chosen one, so posting times change daily.
+# Twenty Reels a day in 20 slots: five Quran (am, s2, s3, s4, pm), five duas that are Quran verses (d1..d5),
+# ten selected Quran passages (e1..e10). Each slot has a three-hour window and one start hour inside it is chosen
+# per day (so times change daily). The job wakes up every hour and runs the slots whose chosen hour it is.
 # Repository secret: FB_PAGE_TOKEN (the Page's access token; never printed). The Page id is read from the token.
 # GitHub emails the owner when a run fails. Quran Foundation files are downloaded during the run and deleted by it;
 # no audio is stored in the repository.
 
 on:
   schedule:
-    - cron: "30 3 * * *"
-    - cron: "30 4 * * *"
-    - cron: "30 5 * * *"
-    - cron: "30 7 * * *"
-    - cron: "30 8 * * *"
-    - cron: "30 9 * * *"
-    - cron: "30 10 * * *"
-    - cron: "30 11 * * *"
-    - cron: "30 12 * * *"
-    - cron: "30 14 * * *"
-    - cron: "30 15 * * *"
-    - cron: "30 16 * * *"
-    - cron: "30 18 * * *"
-    - cron: "30 19 * * *"
-    - cron: "30 20 * * *"
-    - cron: "0 4 * * *"
-    - cron: "0 5 * * *"
-    - cron: "0 6 * * *"
-    - cron: "0 8 * * *"
-    - cron: "0 9 * * *"
-    - cron: "0 10 * * *"
-    - cron: "0 11 * * *"
-    - cron: "0 12 * * *"
-    - cron: "0 13 * * *"
-    - cron: "0 15 * * *"
-    - cron: "0 16 * * *"
-    - cron: "0 17 * * *"
-    - cron: "0 19 * * *"
-    - cron: "0 20 * * *"
-    - cron: "0 21 * * *"
+    - cron: "17 2-22 * * *"
   workflow_dispatch:
     inputs:
       slot:
         description: "which of the five daily slots (changes which passage, reciter and template come up)"
         type: choice
-        options: [am, s2, s3, s4, pm, d1, d2, d3, d4, d5]
+        options: [am, s2, s3, s4, pm, d1, d2, d3, d4, d5, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10]
         default: am
       mode:
         description: "dry = render and check only; publish = post publicly on the Page"
@@ -79,25 +51,22 @@ jobs:
         run: |
           day=$(( $(date -u +%s) / 86400 ))
           if [ "$EVENT" = "workflow_dispatch" ]; then
-            echo "go=true" >> "$GITHUB_OUTPUT"; echo "slot=$IN_SLOT" >> "$GITHUB_OUTPUT"; echo "mode=$IN_MODE" >> "$GITHUB_OUTPUT"; exit 0
+            echo "go=true" >> "$GITHUB_OUTPUT"; echo "slots=$IN_SLOT" >> "$GITHUB_OUTPUT"; echo "mode=$IN_MODE" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          hour=$(echo "$SCHEDULE" | awk '{print $2}')
-          minute=$(echo "$SCHEDULE" | awk '{print $1}')
-          if [ "$minute" = "0" ]; then
-            if [ "$hour" -lt 8 ]; then slot=d1; idx=5; hours=(4 5 6)
-            elif [ "$hour" -lt 11 ]; then slot=d2; idx=6; hours=(8 9 10)
-            elif [ "$hour" -lt 15 ]; then slot=d3; idx=7; hours=(11 12 13)
-            elif [ "$hour" -lt 19 ]; then slot=d4; idx=8; hours=(15 16 17)
-            else slot=d5; idx=9; hours=(19 20 21); fi
-          elif [ "$hour" -lt 6 ]; then slot=am; idx=0; hours=(3 4 5)
-          elif [ "$hour" -lt 10 ]; then slot=s2; idx=1; hours=(7 8 9)
-          elif [ "$hour" -lt 13 ]; then slot=s3; idx=2; hours=(10 11 12)
-          elif [ "$hour" -lt 17 ]; then slot=s4; idx=3; hours=(14 15 16)
-          else slot=pm; idx=4; hours=(18 19 20); fi
-          chosen=${hours[$(( (day + idx) % 3 ))]}
-          if [ "$hour" = "$chosen" ]; then go=true; else go=false; fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "slot=$slot" >> "$GITHUB_OUTPUT"; echo "mode=publish" >> "$GITHUB_OUTPUT"
-          echo "run at hour $hour, chosen $chosen for $slot: go=$go"
+          hour=$(date -u +%-H)
+          # name start-hour window index; the chosen hour of a slot is start + (day + index) % 3
+          table="am:3:0 s2:7:1 s3:10:2 s4:14:3 pm:18:4 d1:4:5 d2:8:6 d3:11:7 d4:15:8 d5:19:9 e1:2:10 e2:5:11 e3:7:12 e4:9:13 e5:10:14 e6:12:15 e7:13:16 e8:16:17 e9:17:18 e10:20:19"
+          slots=""
+          for row in $table; do
+            IFS=: read -r name start idx <<< "$row"
+            chosen=$(( start + (day + idx) % 3 ))
+            # the next hour too: a delayed schedule still catches up, and a slot already posted today is skipped by the script
+            if [ "$hour" = "$chosen" ] || [ "$hour" = "$(( chosen + 1 ))" ]; then slots="$slots $name"; fi
+          done
+          slots=$(echo $slots)
+          if [ -n "$slots" ]; then go=true; else go=false; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "slots=$slots" >> "$GITHUB_OUTPUT"; echo "mode=publish" >> "$GITHUB_OUTPUT"
+          echo "hour $hour: slots [$slots] go=$go"
 
       - uses: actions/checkout@v4
         if: steps.plan.outputs.go == 'true'
@@ -128,15 +97,20 @@ jobs:
           REELS_MODE: ${{ steps.plan.outputs.mode }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           REELS_PAGE_ID: ${{ vars.REELS_PAGE_ID }}
-        run: node tools/reels-studio/publish-reel.mjs "${{ steps.plan.outputs.slot }}" out state/reels-log.json
+        run: |
+          fail=0
+          for s in ${{ steps.plan.outputs.slots }}; do
+            node tools/reels-studio/publish-reel.mjs "$s" "out/$s" state/reels-log.json || fail=1
+          done
+          exit $fail
       - name: Keep the dry-run video for one day
         if: steps.plan.outputs.go == 'true' && steps.plan.outputs.mode == 'dry' && always()
         uses: actions/upload-artifact@v4
         with:
           name: reel-dry-run
           path: |
-            out/final.mp4
-            out/caption.txt
+            out/*/final.mp4
+            out/*/caption.txt
           retention-days: 1
           if-no-files-found: ignore
       - name: Save the log

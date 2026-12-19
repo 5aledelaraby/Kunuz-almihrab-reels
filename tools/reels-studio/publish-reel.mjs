@@ -1,7 +1,7 @@
 /* global process, console, fetch, URLSearchParams, setTimeout */
 // One Reel, start to finish, on a GitHub Actions runner (or locally):
 //   plan (rotation) -> duplicate check -> render -> measure -> quality gate -> caption -> publish -> log.
-// Usage: node tools/reels-studio/publish-reel.mjs <slot: am|s2|s3|s4|pm|d1..d5> <outDir> <stateFile>
+// Usage: node tools/reels-studio/publish-reel.mjs <slot: am|s2|s3|s4|pm|d1..d5|e1..e10> <outDir> <stateFile>
 // Env: REELS_MODE = dry (default) | publish ; FB_PAGE_ID, FB_PAGE_TOKEN (only for publish; never printed);
 //      REELS_DATE (YYYY-MM-DD, optional override for tests).
 // Never publishes in dry mode. Exits 0 on a clean skip (already done) and 1 on any failure.
@@ -11,7 +11,7 @@ import path from "node:path";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
-const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "d4", "d5"];
+const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "d4", "d5", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10"];
 if (!SLOTS.includes(slot) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
@@ -61,8 +61,35 @@ const DUA_PASSAGES = [
   [25, 74, 74],
   [59, 10, 10],
 ];
+// Well-known passages (whole ayat, Tanzil text; surah, from, to). Slots e1..e10 use these. Too long, or timing trouble: next one.
+const SELECTED_PASSAGES = [
+  [2, 255, 255],
+  [2, 285, 286],
+  [1, 1, 7],
+  [59, 22, 24],
+  [67, 1, 4],
+  [55, 1, 13],
+  [78, 1, 16],
+  [87, 1, 9],
+  [91, 1, 10],
+  [92, 1, 11],
+  [96, 1, 5],
+  [99, 1, 8],
+  [101, 1, 11],
+  [102, 1, 8],
+  [104, 1, 9],
+  [89, 27, 30],
+  [57, 1, 6],
+  [24, 35, 35],
+  [17, 23, 24],
+  [23, 1, 11],
+  [3, 18, 18],
+  [3, 26, 27],
+  [18, 1, 5],
+  [112, 1, 4],
+];
 const IS_DUA = slot.startsWith("d");
-const PASSAGES = IS_DUA ? DUA_PASSAGES : QURAN_PASSAGES;
+const PASSAGES = IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
 const NAMES = {

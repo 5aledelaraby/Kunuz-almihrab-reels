@@ -1,5 +1,9 @@
 [
  {
+  "number": 1,
+  "nameArabic": "الفاتحة"
+ },
+ {
   "number": 2,
   "nameArabic": "البقرة"
  },
@@ -14,6 +18,10 @@
  {
   "number": 14,
   "nameArabic": "ابراهيم"
+ },
+ {
+  "number": 17,
+  "nameArabic": "الإسراء"
  },
  {
   "number": 18,
@@ -32,6 +40,10 @@
   "nameArabic": "المؤمنون"
  },
  {
+  "number": 24,
+  "nameArabic": "النور"
+ },
+ {
   "number": 25,
   "nameArabic": "الفرقان"
  },
@@ -40,8 +52,36 @@
   "nameArabic": "الرحمن"
  },
  {
+  "number": 57,
+  "nameArabic": "الحديد"
+ },
+ {
   "number": 59,
   "nameArabic": "الحشر"
+ },
+ {
+  "number": 67,
+  "nameArabic": "الملك"
+ },
+ {
+  "number": 78,
+  "nameArabic": "النبإ"
+ },
+ {
+  "number": 87,
+  "nameArabic": "الأعلى"
+ },
+ {
+  "number": 89,
+  "nameArabic": "الفجر"
+ },
+ {
+  "number": 91,
+  "nameArabic": "الشمس"
+ },
+ {
+  "number": 92,
+  "nameArabic": "الليل"
  },
  {
   "number": 93,
@@ -56,12 +96,32 @@
   "nameArabic": "التين"
  },
  {
+  "number": 96,
+  "nameArabic": "العلق"
+ },
+ {
   "number": 97,
   "nameArabic": "القدر"
  },
  {
+  "number": 99,
+  "nameArabic": "الزلزلة"
+ },
+ {
+  "number": 101,
+  "nameArabic": "القارعة"
+ },
+ {
+  "number": 102,
+  "nameArabic": "التكاثر"
+ },
+ {
   "number": 103,
   "nameArabic": "العصر"
+ },
+ {
+  "number": 104,
+  "nameArabic": "الهمزة"
  },
  {
   "number": 105,
