@@ -134,7 +134,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     RECITER: String(reciter),
   });
   if (r.status !== 0) {
-    log("render failed:", (r.stderr || r.stdout).slice(-300));
+    log("render failed:", String(r.stderr || r.stdout).slice(-600));
     continue;
   }
   const video = path.join(dir, `${template}.mp4`);
@@ -146,6 +146,10 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   const meas = JSON.parse(m.stdout);
   const checks = gate(meas);
   for (const [name, ok] of checks) log(`gate ${ok ? "PASS" : "FAIL"}: ${name}`);
+  if (checks.some(([, ok]) => !ok)) {
+    const st = meas.ffprobe.streams.map((x) => `${x.codec_type}:${x.codec_name}/${x.pix_fmt ?? x.sample_rate}`);
+    log("streams seen:", st.join(" | "), "| ffmpeg:", sh("ffmpeg", ["-version"]).stdout.split("\n")[0]);
+  }
   if (checks.some(([, ok]) => !ok)) continue;
   result = { surah, from, to, reciter, template, video, meas };
 }
