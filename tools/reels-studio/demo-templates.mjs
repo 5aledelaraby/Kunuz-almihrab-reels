@@ -4,7 +4,7 @@
 // Quran Foundation chapter-recitation segments, audio is fetched for the test and deleted afterwards.
 // usage: node tools/reels-studio/demo-templates.mjs <outDir> [templateId ...]
 import { createRequire } from "node:module";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -149,6 +149,22 @@ const nF = Math.ceil(total * FPS);
 
 // 3. audio: 48 kHz stereo, loudness-normalised, short fades; then envelope and 24-band spectrum per frame
 const mix = path.join(work, "mix.m4a");
+const ENCODE_B = process.env.ENCODE_B === "1";
+const preChain = `atrim=start=${(T0 / 1000).toFixed(3)}:end=${(T0 / 1000 + (lastEnd - PRE) + 0.05).toFixed(3)},asetpts=PTS-STARTPTS,adelay=${PRE * 1000}|${PRE * 1000},apad=whole_dur=${total},atrim=0:${total},afade=t=in:st=${PRE - 0.05}:d=0.08,afade=t=out:st=${(lastEnd + 0.1).toFixed(2)}:d=0.5,aresample=48000,aformat=channel_layouts=stereo`;
+let normFilter = "loudnorm=I=-16:TP=-2.5:LRA=11,alimiter=limit=0.7:level=false";
+if (ENCODE_B) {
+  // variant B: two passes. Measure first, then one constant gain (no moving gain, so no pumping), then a gentle limiter.
+  const p1 = spawnSync(
+    "ffmpeg",
+    ["-v", "info", "-nostats", "-i", audioFile, "-vn", "-af", `${preChain},loudnorm=I=-16:TP=-2.5:LRA=11:print_format=json`, "-f", "null", "-"],
+    { encoding: "utf8", maxBuffer: 1 << 26 },
+  );
+  const m = String(p1.stderr).match(/\{[^{}]*"input_i"[^{}]*\}/);
+  if (m) {
+    const j = JSON.parse(m[0]);
+    normFilter = `loudnorm=I=-16:TP=-2.5:LRA=11:measured_I=${j.input_i}:measured_TP=${j.input_tp}:measured_LRA=${j.input_lra}:measured_thresh=${j.input_thresh}:offset=${j.target_offset}:linear=true,alimiter=limit=0.7:level=false`;
+  }
+}
 execFileSync("ffmpeg", [
   "-y",
   "-v",
@@ -157,7 +173,7 @@ execFileSync("ffmpeg", [
   audioFile,
   "-vn",
   "-filter_complex",
-  `[0:a]atrim=start=${(T0 / 1000).toFixed(3)}:end=${(T0 / 1000 + (lastEnd - PRE) + 0.05).toFixed(3)},asetpts=PTS-STARTPTS,adelay=${PRE * 1000}|${PRE * 1000},apad=whole_dur=${total},atrim=0:${total},afade=t=in:st=${PRE - 0.05}:d=0.08,afade=t=out:st=${(lastEnd + 0.1).toFixed(2)}:d=0.5,aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-2.5:LRA=11,alimiter=limit=0.7:level=false`,
+  `[0:a]${preChain},${normFilter}`,
   "-c:a",
   "aac",
   "-b:a",
@@ -469,9 +485,10 @@ for (const id of templates) {
     "-c:v",
     "libx264",
     "-preset",
-    "veryfast",
+    ENCODE_B ? "medium" : "veryfast",
     "-crf",
-    "18",
+    ENCODE_B ? "14" : "18",
+    ...(ENCODE_B ? ["-maxrate", "6M", "-bufsize", "12M"] : []),
     "-pix_fmt",
     "yuv420p",
     "-profile:v",

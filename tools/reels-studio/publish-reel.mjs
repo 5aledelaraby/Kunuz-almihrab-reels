@@ -150,6 +150,8 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     TO: String(to),
     RECITER: String(reciter),
     HIJRI_LABEL: hijriLabel(hijri),
+    // A/B test 2026-12-20: slot d3 uses the alternative encode (linear loudness gain, higher video bitrate)
+    ENCODE_B: slot === "d3" ? "1" : "",
     FLOWER_JSON: fp ? JSON.stringify({ title: fp.title, petals: fp.petals.map(([key, phrase]) => ({ key, phrase })) }) : "",
   });
   if (r.status !== 0) {
