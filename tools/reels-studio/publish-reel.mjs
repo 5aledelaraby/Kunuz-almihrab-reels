@@ -30,11 +30,30 @@ const log = (...a) => console.log(`[reels ${key}]`, ...a);
 const TEMPLATES = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
 const TEST_RECITER = {}; // slot -> reciter id, for A/B tests only (empty in normal use)
 const RECITER_CONFIG = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8"));
-const RECITERS = RECITER_CONFIG.enabled;
+// config.weights favours some reciters (default weight 1). A smooth weighted round robin spreads the favoured ones
+// evenly through the rotation instead of putting their turns next to each other.
+function spreadByWeight(ids, weights) {
+  const w = ids.map((id) => Math.max(1, Math.floor(Number(weights[id] ?? 1))));
+  const total = w.reduce((a, b) => a + b, 0);
+  const cur = ids.map(() => 0);
+  const rotation = [];
+  for (let i = 0; i < total; i++) {
+    ids.forEach((_, j) => (cur[j] += w[j]));
+    const best = cur.indexOf(Math.max(...cur));
+    cur[best] -= total;
+    rotation.push(ids[best]);
+  }
+  return rotation;
+}
+const RECITERS = Array.isArray(RECITER_CONFIG.enabled) ? spreadByWeight(RECITER_CONFIG.enabled, RECITER_CONFIG.weights ?? {}) : null;
 if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
   console.error("config/reciters.json has no enabled reciters; nothing to publish");
   process.exit(1);
 }
+// The rotation moves RECITER_STEP places per Reel. 5 keeps a favoured reciter from landing on two Reels in a row;
+// the step must share no factor with the rotation's length or part of the rotation would never be reached.
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const RECITER_STEP = [5, 11, 7, 3, 1].find((k) => gcd(k, RECITERS.length) === 1);
 // Short, complete passages (surah, from, to). Timing or length trouble moves on to the next one.
 
 // Duas that are themselves Quran verses (whole ayat, text from the Tanzil file; surah, from, to). Slots d1..d5 use these.
@@ -154,14 +173,14 @@ if (IS_TEST) {
 }
 for (let attempt = 0; attempt < 6 && !result; attempt++) {
   const [surah, from, to] = PASSAGES[(n + attempt) % PASSAGES.length];
-  let reciter = RECITERS[(n * 3 + 1 + attempt) % RECITERS.length];
+  let reciter = RECITERS[(n * RECITER_STEP + 1 + attempt) % RECITERS.length];
   // A/B tests 2026-12-20 (find out whether the dropouts depend on the reciter or on quiet pauses)
   if (TEST_RECITER[slot]) reciter = TEST_RECITER[slot];
   if (IS_FLOWER) {
     // A flower Reel must stay under the 90 s limit: take the first reciter in the rotation whose recitation of the
     // passage is short enough (timings from Quran.com), and keep the rotation's choice if none can be measured.
     for (let k = 0; k < RECITERS.length; k++) {
-      const cand = RECITERS[(n * 3 + 1 + attempt + k) % RECITERS.length];
+      const cand = RECITERS[(n * RECITER_STEP + 1 + attempt + k) % RECITERS.length];
       if (String(cand).startsWith("ea:")) { reciter = cand; break; } // EveryAyah: no timings to measure here; the duration gate decides
       try {
         const j = await (await fetch(`https://api.quran.com/api/v4/chapter_recitations/${cand}/${surah}`)).json();

@@ -118,3 +118,11 @@ test("every flower petal phrase is a run of words of its own ayah", () => {
     }
   }
 });
+
+test("every enabled EveryAyah reciter has an Arabic name and each weight points at an enabled reciter", () => {
+  const c = JSON.parse(readFileSync(path.join(root, "config/reciters.json"), "utf8"));
+  for (const id of c.enabled.filter((x) => String(x).startsWith("ea:"))) {
+    assert.ok(typeof c.names?.[id] === "string" && /[\u0600-\u06FF]/.test(c.names[id]), `no Arabic name for ${id}`);
+  }
+  for (const id of Object.keys(c.weights ?? {})) assert.ok(c.enabled.includes(id), `weight for a reciter that is not enabled: ${id}`);
+});
