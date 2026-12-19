@@ -151,7 +151,8 @@ const nF = Math.ceil(total * FPS);
 const mix = path.join(work, "mix.m4a");
 const ENCODE_B = process.env.ENCODE_B === "1";
 // variant "2" (test 2026-12-20): a faint pink-noise bed (about -38 dBFS) under the recitation so that pauses never fall to near-silence
-const NOISE_BED = process.env.ENCODE_B === "2";
+const NOISE_LEVELS = { 2: [0.11, 0], 3: [0.05, 3000], 4: [0.03, 3000] }; // variant -> [amplitude, low-pass Hz (0 = none)]
+const NOISE_BED = NOISE_LEVELS[process.env.ENCODE_B] ?? null;
 const preChain = `atrim=start=${(T0 / 1000).toFixed(3)}:end=${(T0 / 1000 + (lastEnd - PRE) + 0.05).toFixed(3)},asetpts=PTS-STARTPTS,adelay=${PRE * 1000}|${PRE * 1000},apad=whole_dur=${total},atrim=0:${total},afade=t=in:st=${PRE - 0.05}:d=0.08,afade=t=out:st=${(lastEnd + 0.1).toFixed(2)}:d=0.5,aresample=48000,aformat=channel_layouts=stereo`;
 let normFilter = "loudnorm=I=-16:TP=-2.5:LRA=11,alimiter=limit=0.7:level=false";
 if (ENCODE_B) {
@@ -173,11 +174,11 @@ execFileSync("ffmpeg", [
   "error",
   "-i",
   audioFile,
-  ...(NOISE_BED ? ["-f", "lavfi", "-t", String(total), "-i", "anoisesrc=color=pink:amplitude=0.11:sample_rate=48000"] : []),
+  ...(NOISE_BED ? ["-f", "lavfi", "-t", String(total), "-i", `anoisesrc=color=pink:amplitude=${NOISE_BED[0]}:sample_rate=48000`] : []),
   "-vn",
   "-filter_complex",
   NOISE_BED
-    ? `[0:a]${preChain},${normFilter}[sp];[1:a]aformat=channel_layouts=stereo[nz];[sp][nz]amix=inputs=2:duration=first:normalize=0`
+    ? `[0:a]${preChain},${normFilter}[sp];[1:a]${NOISE_BED[1] ? `lowpass=f=${NOISE_BED[1]},` : ""}aformat=channel_layouts=stereo[nz];[sp][nz]amix=inputs=2:duration=first:normalize=0`
     : `[0:a]${preChain},${normFilter}`,
   "-c:a",
   "aac",
