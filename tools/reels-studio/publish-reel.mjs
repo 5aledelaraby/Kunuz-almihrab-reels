@@ -12,6 +12,7 @@ import { hijriOf, hijriLabel, hashtags } from "./hijri.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
+const STORY_SLOTS = ["am", "s2", "s3", "s4", "pm"]; // the 5 Quran slots also go out as a Story
 const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "d4", "d5", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10"];
 if (!SLOTS.includes(slot) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
@@ -399,6 +400,69 @@ try {
       break;
     }
     await new Promise((r) => setTimeout(r, 15000));
+  }
+  // ---- Story: the same video as a Page video Story (5 Quran slots a day). A Story failure never fails the Reel. ----
+  const dur = result.meas?.durationSec ?? Number(result.meas?.ffprobe?.format?.duration);
+  if (STORY_SLOTS.includes(slot) && (entry.status === "published" || entry.status === "finished")) {
+    if (!(dur > 0 && dur <= 60)) {
+      entry.story = "skipped: longer than 60 s";
+      log(entry.story);
+    } else {
+      try {
+        const st = await retry(
+          () =>
+            jf(
+              `${G}/${pageId}/video_stories`,
+              { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: new URLSearchParams({ upload_phase: "start" }) },
+              "story start",
+            ),
+          "story start",
+        );
+        const sid = String(st.video_id);
+        await retry(async () => {
+          const b = await jf(
+            st.upload_url ?? `https://rupload.facebook.com/video-upload/v25.0/${sid}`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `OAuth ${token}`,
+                offset: "0",
+                file_size: String(statSync(result.video).size),
+                "Content-Type": "application/octet-stream",
+              },
+              body: bytes,
+            },
+            "story upload",
+          );
+          if (b?.success === false) throw new Error("story upload refused");
+        }, "story upload");
+        let ready = false;
+        for (let i = 0; i < 12 && !ready; i++) {
+          const s =
+            (await jf(`${G}/${sid}?fields=status`, { headers: { Authorization: `Bearer ${token}` } }, "story status")).status ?? {};
+          log("story status:", JSON.stringify({ video: s.video_status, proc: s.processing_phase?.status }));
+          if (s.video_status === "error") throw new Error("story processing error");
+          ready = s.video_status === "ready" || s.processing_phase?.status === "complete";
+          if (!ready) await new Promise((r) => setTimeout(r, 10000));
+        }
+        const fin = await jf(
+          `${G}/${pageId}/video_stories`,
+          {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            body: new URLSearchParams({ upload_phase: "finish", video_id: sid }),
+          },
+          "story finish",
+        );
+        entry.story = fin?.success === false ? "refused" : "published";
+        entry.storyVideoId = sid;
+        if (fin?.post_id) entry.storyPostId = String(fin.post_id);
+        log("story: " + entry.story);
+      } catch (e) {
+        entry.story = "failed: " + String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***").slice(0, 300);
+        console.error(entry.story);
+      }
+    }
   }
 } catch (e) {
   entry.status = entry.status === "finished" ? "finished-unconfirmed" : "failed";
