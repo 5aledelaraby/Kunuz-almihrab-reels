@@ -66,3 +66,7 @@ Facebook covers the top ~270 px and the bottom third of a Reel with its own butt
 - The English text and the English surah name are fetched from the Quran Foundation API during the run (`translation_id` 20) and are never stored in the repository. Footnote marks are removed; the words are the translator's own.
 - The text must fit the frame (the font shrinks to a floor); a passage whose Arabic or English text still does not fit, or any failed check, moves on to the next passage like every other Reel.
 - Caption credit: «English translation (Saheeh International) read by Ibrahim Walk» and «Quran data provided by Quran Foundation». The translation has its own rights holder; remove the translator name from the caption or the slot from the schedule if a platform or the rights holder objects. The posts in other languages (i1..i3) still use no translation.
+
+## Try-out Reels y1..y3 (2026-12-20)
+
+Dispatch-only, never scheduled: y1 Fussilat 41:30-31 (Alafasy), y2 Al-Kahf 18:46 (Maher Al-Muaiqly), y3 Qaf 50:16 (Husary). Normal Reels with the usual caption, for trying different sheikhs on Facebook. Defined in `FIXED` in `publish-reel.mjs`.

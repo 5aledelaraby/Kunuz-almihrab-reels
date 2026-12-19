@@ -15,7 +15,14 @@ const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
 const STORY_SLOTS = ["am", "d2", "f2", "s4", "d3"]; // 5 Stories a day, mixed on purpose: 2 Quran, 2 duas, 1 selected passage, spread over the day
 const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1", "f2", "f3", "g1", "g2"]; // g1, g2: English Reels
-if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2") || !outArg || !stateArg) {
+// Dispatch-only slots (never scheduled): three Reels for the owner to try on Facebook, 2026-12-20. Each has its own sheikh, a passage
+// from the middle of a surah (all three passages are in the verified lists in shared/content.mjs) and its own template.
+const FIXED = {
+  y1: { passage: [41, 30, 31], reciter: "ea:Alafasy_128kbps", template: "night" },
+  y2: { passage: [18, 46, 46], reciter: "ea:MaherAlMuaiqly128kbps", template: "dunes" },
+  y3: { passage: [50, 16, 16], reciter: "ea:Husary_128kbps", template: "geometry" },
+};
+if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2" && !FIXED[slot]) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
 }
@@ -67,7 +74,7 @@ const IS_DUA = slot.startsWith("d");
 const IS_FLOWER = slot.startsWith("f");
 const IS_EN = slot.startsWith("g"); // English Reel: English reading and English text under the Arabic ayah
 const EN = RECITER_CONFIG.english;
-const PASSAGES = IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
+const PASSAGES = FIXED[slot] ? [FIXED[slot].passage] : IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
 const dateObj = new Date(date + "T12:00:00Z");
@@ -223,9 +230,10 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     }
   }
   if (IS_EN) reciter = EN.reader;
+  if (FIXED[slot]) reciter = FIXED[slot].reciter;
   const fp = IS_FLOWER ? FLOWER_PASSAGES[(n + attempt) % FLOWER_PASSAGES.length] : null;
   const tplList = IS_EN ? EN_TEMPLATES : TEMPLATES;
-  const template = IS_FLOWER ? "flower" : tplList[(n * 3 + 2 + attempt) % tplList.length];
+  const template = IS_FLOWER ? "flower" : FIXED[slot]?.template ?? tplList[(n * 3 + 2 + attempt) % tplList.length];
   let en = null;
   if (IS_EN) {
     try {
