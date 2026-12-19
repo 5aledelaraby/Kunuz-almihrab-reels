@@ -26,6 +26,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 - Manual run: Actions > Reels > Run workflow, pick a slot and `dry` (renders and checks, posts nothing, keeps the result for a day) or `publish`.
 - **Pause everything:** set `REELS_MODE` to anything but `publish`.
 - **Remove a reciter** (for example after a copyright claim): delete its id from `config/reciters.json`.
+- **Reciters in use (2026-12-20): only id 9.** Reels with ids 7, 3 and 161 had a ~0.8 s audio dropout at the first pause when played on the owner's phone (the files themselves are clean). Id 7 was clean with a faint noise bed (`ENCODE_B=2`, tests only), but the owner found the noise too loud. Id 10 is untested. Add an id back only after a test Reel with it plays clean.
 - **Add or change content:** edit `tools/shared/content.mjs` (lists of passages and Prophet stories). `npm test` checks that every ayah exists in the Tanzil file and that every Prophet has a name in every language.
 - Checks: `npm test` runs on every push (`check.yml`). `health.yml` runs daily and fails (GitHub emails the owner) if the token stops working, nothing was published in 26 hours, or most attempts failed.
 

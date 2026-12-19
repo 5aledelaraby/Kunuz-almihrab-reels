@@ -28,7 +28,7 @@ const log = (...a) => console.log(`[reels ${key}]`, ...a);
 
 // ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
 const TEMPLATES = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
-const TEST_RECITER = { s2: 9, s3: 7 };
+const TEST_RECITER = {}; // slot -> reciter id, for A/B tests only (empty in normal use)
 const RECITERS = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8")).enabled;
 if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
   console.error("config/reciters.json has no enabled reciters; nothing to publish");
@@ -169,7 +169,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     RECITER: String(reciter),
     HIJRI_LABEL: hijriLabel(hijri),
     // A/B test 2026-12-20: slot d3 uses the alternative encode (linear loudness gain, higher video bitrate)
-    ENCODE_B: slot === "d3" ? "1" : slot === "e1" ? "2" : slot === "e2" ? "3" : slot === "f1" ? "4" : slot === "s3" ? "2" : "",
+    ENCODE_B: process.env.ENCODE_B ?? "", // "" normal; "1" two-pass loudness + higher bitrate; "2".."4" faint noise bed (tests only)
     FLOWER_JSON: fp ? JSON.stringify({ title: fp.title, petals: fp.petals.map(([key, phrase]) => ({ key, phrase })) }) : "",
   });
   if (r.status !== 0) {

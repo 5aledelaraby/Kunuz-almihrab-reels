@@ -1,10 +1,6 @@
 {
-  "note": "Quran Foundation chapter-recitation ids the Reels may use. Remove an id to stop using that reciter. Facebook placed a copyright claim on id 2 (Abdul Basit) on 2026-12-19, so it is left out until the rights are clarified. Ids 5, 4, 6 and 97 were taken out on 2026-12-19: their files contain stretches of digital silence (0.3 s or more) between ayat that play as dropouts on a phone. The others have not been tested yet.",
+  "note": "Quran Foundation chapter-recitation ids the Reels may use. Remove an id to stop using that reciter. Facebook placed a copyright claim on id 2 (Abdul Basit) on 2026-12-19, so it is left out until the rights are clarified. Ids 5, 4, 6 and 97 were taken out on 2026-12-19: their files contain digital silence between ayat. On 2026-12-20 the owner heard a half-second dropout on Facebook in Reels with ids 7, 3 and 161 (in the phone recordings the audio is exactly silent for about 0.8 s at the first pause), and none with id 9; id 10 is still untested. Id 7 played clean when a faint noise bed was added (ENCODE_B=2 in demo-templates.mjs), but the owner found the noise too loud. Only id 9 is enabled until the others are tested.",
   "enabled": [
-    7,
-    3,
-    10,
-    9,
-    161
+    9
   ]
 }

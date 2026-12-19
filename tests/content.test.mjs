@@ -91,7 +91,7 @@ test("workflow slots, scripts and table agree", () => {
 
 test("the reciter list is not empty and has no duplicates", () => {
   const r = JSON.parse(readFileSync(path.join(root, "config/reciters.json"), "utf8")).enabled;
-  assert.ok(r.length >= 3 && new Set(r).size === r.length);
+  assert.ok(r.length >= 1 && new Set(r).size === r.length);
 });
 
 test("every flower petal phrase is a run of words of its own ayah", () => {
