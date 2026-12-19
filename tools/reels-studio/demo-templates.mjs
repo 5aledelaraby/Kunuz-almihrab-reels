@@ -252,7 +252,7 @@ canvas{position:absolute;left:0;top:0}
 .w{display:inline-block;will-change:transform}
 .ref{position:absolute;left:0;width:${W}px;text-align:center;font-family:P;font-weight:400;font-size:40px;letter-spacing:2px}
 .topfade{position:absolute;left:0;top:0;width:${W}px;height:600px;background:linear-gradient(rgba(4,10,18,.62),rgba(4,10,18,.34) 55%,rgba(4,10,18,0))}
-.botfade{position:absolute;left:0;top:1280px;width:${W}px;height:640px;background:linear-gradient(rgba(4,10,18,0),rgba(4,10,18,.55))}
+.botfade{position:absolute;left:0;top:1250px;width:${W}px;height:670px;background:linear-gradient(rgba(4,10,18,0),rgba(4,10,18,.72) 45%,rgba(4,10,18,.97))}
 .hij{position:absolute;left:0;top:262px;width:${W}px;text-align:center;font-family:P;font-weight:700;font-size:38px;letter-spacing:1px;text-shadow:0 2px 10px rgba(0,0,0,.7)}
 .brand{position:absolute;left:0;top:318px;width:${W}px;display:flex;align-items:center;justify-content:center;gap:22px;direction:rtl}
 .brand img{width:92px;height:92px;filter:drop-shadow(0 3px 10px rgba(0,0,0,.6))}
