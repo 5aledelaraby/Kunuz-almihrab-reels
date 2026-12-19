@@ -28,6 +28,7 @@ const log = (...a) => console.log(`[reels ${key}]`, ...a);
 
 // ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
 const TEMPLATES = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
+const TEST_RECITER = { s2: 9, s3: 7 };
 const RECITERS = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8")).enabled;
 if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
   console.error("config/reciters.json has no enabled reciters; nothing to publish");
@@ -138,6 +139,8 @@ let result = null;
 for (let attempt = 0; attempt < 6 && !result; attempt++) {
   const [surah, from, to] = PASSAGES[(n + attempt) % PASSAGES.length];
   let reciter = RECITERS[(n * 3 + 1 + attempt) % RECITERS.length];
+  // A/B tests 2026-12-20 (find out whether the dropouts depend on the reciter or on quiet pauses)
+  if (TEST_RECITER[slot]) reciter = TEST_RECITER[slot];
   if (IS_FLOWER) {
     // A flower Reel must stay under the 90 s limit: take the first reciter in the rotation whose recitation of the
     // passage is short enough (timings from Quran.com), and keep the rotation's choice if none can be measured.
@@ -166,7 +169,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     RECITER: String(reciter),
     HIJRI_LABEL: hijriLabel(hijri),
     // A/B test 2026-12-20: slot d3 uses the alternative encode (linear loudness gain, higher video bitrate)
-    ENCODE_B: slot === "d3" ? "1" : slot === "e1" ? "2" : slot === "e2" ? "3" : slot === "f1" ? "4" : "",
+    ENCODE_B: slot === "d3" ? "1" : slot === "e1" ? "2" : slot === "e2" ? "3" : slot === "f1" ? "4" : slot === "s3" ? "2" : "",
     FLOWER_JSON: fp ? JSON.stringify({ title: fp.title, petals: fp.petals.map(([key, phrase]) => ({ key, phrase })) }) : "",
   });
   if (r.status !== 0) {
