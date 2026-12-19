@@ -1,7 +1,7 @@
 /* global process, console, fetch, URLSearchParams, setTimeout */
 // One Reel, start to finish, on a GitHub Actions runner (or locally):
 //   plan (rotation) -> duplicate check -> render -> measure -> quality gate -> caption -> publish -> log.
-// Usage: node tools/reels-studio/publish-reel.mjs <slot: am|s2|s3|s4|pm> <outDir> <stateFile>
+// Usage: node tools/reels-studio/publish-reel.mjs <slot: am|s2|s3|s4|pm|d1..d5> <outDir> <stateFile>
 // Env: REELS_MODE = dry (default) | publish ; FB_PAGE_ID, FB_PAGE_TOKEN (only for publish; never printed);
 //      REELS_DATE (YYYY-MM-DD, optional override for tests).
 // Never publishes in dry mode. Exits 0 on a clean skip (already done) and 1 on any failure.
@@ -11,7 +11,7 @@ import path from "node:path";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
-const SLOTS = ["am", "s2", "s3", "s4", "pm"];
+const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "d4", "d5"];
 if (!SLOTS.includes(slot) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
@@ -31,7 +31,7 @@ if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
   process.exit(1);
 }
 // Short, complete passages (surah, from, to). Timing or length trouble moves on to the next one.
-const PASSAGES = [
+const QURAN_PASSAGES = [
   [112, 1, 4],
   [113, 1, 5],
   [114, 1, 6],
@@ -49,6 +49,20 @@ const PASSAGES = [
   [107, 1, 7],
   [95, 1, 8],
 ];
+// Duas that are themselves Quran verses (whole ayat, text from the Tanzil file; surah, from, to). Slots d1..d5 use these.
+// Each one was read against the Tanzil text; timing trouble moves on to the next one, as for every passage.
+const DUA_PASSAGES = [
+  [2, 201, 201],
+  [7, 23, 23],
+  [18, 10, 10],
+  [20, 25, 28],
+  [21, 87, 87],
+  [23, 118, 118],
+  [25, 74, 74],
+  [59, 10, 10],
+];
+const IS_DUA = slot.startsWith("d");
+const PASSAGES = IS_DUA ? DUA_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
 const NAMES = {
@@ -169,6 +183,7 @@ const surahAr = surahs.find((x) => x.number === result.surah).nameArabic;
 const range =
   result.from === result.to ? `الآية ${AD(result.from)}` : `الآيات ${AD(result.from)}–${AD(result.to)}`;
 const caption = [
+  ...(IS_DUA ? ["دعاء من القرآن الكريم"] : []),
   ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
   `سورة ${surahAr} · ${range}`,
   `القارئ: ${NAMES[result.reciter]}`,

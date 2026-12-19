@@ -4,7 +4,7 @@ name: Reels
 #   Scheduled: only when the repository variable REELS_MODE is exactly "publish". Set it to anything else to pause.
 #   Manual (Actions > Reels > Run workflow): choose slot and mode. "dry" renders and checks but posts nothing and
 #   keeps the finished video as an artifact for one day; "publish" posts it publicly.
-# Five Reels a day: five slots (am, s2, s3, s4, pm), each with three possible start times; each day one of the three
+# Ten Reels a day: five Quran slots (am, s2, s3, s4, pm; run at :30) and five dua slots (d1..d5; run at :00), each with three possible start times; each day one of the three
 # is the chosen one, so posting times change daily.
 # Repository secret: FB_PAGE_TOKEN (the Page's access token; never printed). The Page id is read from the token.
 # GitHub emails the owner when a run fails. Quran Foundation files are downloaded during the run and deleted by it;
@@ -27,12 +27,27 @@ on:
     - cron: "30 18 * * *"
     - cron: "30 19 * * *"
     - cron: "30 20 * * *"
+    - cron: "0 4 * * *"
+    - cron: "0 5 * * *"
+    - cron: "0 6 * * *"
+    - cron: "0 8 * * *"
+    - cron: "0 9 * * *"
+    - cron: "0 10 * * *"
+    - cron: "0 11 * * *"
+    - cron: "0 12 * * *"
+    - cron: "0 13 * * *"
+    - cron: "0 15 * * *"
+    - cron: "0 16 * * *"
+    - cron: "0 17 * * *"
+    - cron: "0 19 * * *"
+    - cron: "0 20 * * *"
+    - cron: "0 21 * * *"
   workflow_dispatch:
     inputs:
       slot:
         description: "which of the five daily slots (changes which passage, reciter and template come up)"
         type: choice
-        options: [am, s2, s3, s4, pm]
+        options: [am, s2, s3, s4, pm, d1, d2, d3, d4, d5]
         default: am
       mode:
         description: "dry = render and check only; publish = post publicly on the Page"
@@ -67,7 +82,14 @@ jobs:
             echo "go=true" >> "$GITHUB_OUTPUT"; echo "slot=$IN_SLOT" >> "$GITHUB_OUTPUT"; echo "mode=$IN_MODE" >> "$GITHUB_OUTPUT"; exit 0
           fi
           hour=$(echo "$SCHEDULE" | awk '{print $2}')
-          if [ "$hour" -lt 6 ]; then slot=am; idx=0; hours=(3 4 5)
+          minute=$(echo "$SCHEDULE" | awk '{print $1}')
+          if [ "$minute" = "0" ]; then
+            if [ "$hour" -lt 8 ]; then slot=d1; idx=5; hours=(4 5 6)
+            elif [ "$hour" -lt 11 ]; then slot=d2; idx=6; hours=(8 9 10)
+            elif [ "$hour" -lt 15 ]; then slot=d3; idx=7; hours=(11 12 13)
+            elif [ "$hour" -lt 19 ]; then slot=d4; idx=8; hours=(15 16 17)
+            else slot=d5; idx=9; hours=(19 20 21); fi
+          elif [ "$hour" -lt 6 ]; then slot=am; idx=0; hours=(3 4 5)
           elif [ "$hour" -lt 10 ]; then slot=s2; idx=1; hours=(7 8 9)
           elif [ "$hour" -lt 13 ]; then slot=s3; idx=2; hours=(10 11 12)
           elif [ "$hour" -lt 17 ]; then slot=s4; idx=3; hours=(14 15 16)

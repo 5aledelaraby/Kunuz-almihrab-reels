@@ -1,7 +1,47 @@
 [
  {
+  "number": 2,
+  "nameArabic": "البقرة"
+ },
+ {
+  "number": 3,
+  "nameArabic": "آل عمران"
+ },
+ {
+  "number": 7,
+  "nameArabic": "الأعراف"
+ },
+ {
+  "number": 14,
+  "nameArabic": "ابراهيم"
+ },
+ {
+  "number": 18,
+  "nameArabic": "الكهف"
+ },
+ {
+  "number": 20,
+  "nameArabic": "طه"
+ },
+ {
+  "number": 21,
+  "nameArabic": "الأنبياء"
+ },
+ {
+  "number": 23,
+  "nameArabic": "المؤمنون"
+ },
+ {
+  "number": 25,
+  "nameArabic": "الفرقان"
+ },
+ {
   "number": 55,
   "nameArabic": "الرحمن"
+ },
+ {
+  "number": 59,
+  "nameArabic": "الحشر"
  },
  {
   "number": 93,
