@@ -159,6 +159,7 @@ if (kind === "prophet") {
     caption = [
       `تعرف إيه عن سورة ${c.name_arabic}؟ 🤔`,
       `• ${lines.join("\n• ")}`,
+      "بيانات القرآن مقدّمة من Quran Foundation",
       `اقرأها واسمعها: https://kunuzalmihrab.com/ar/quran/${c.id}`,
       "كنوز المحراب · kunuzalmihrab.com",
       hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #سور_القرآن #معلومات_قرآنية",

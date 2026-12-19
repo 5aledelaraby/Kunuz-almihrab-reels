@@ -211,12 +211,13 @@ const caption = [
   ...(IS_FLOWER ? ["كم صفة من هذه الصفات تجدها في نفسك؟ 🤍"] : []),
   ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
   `سورة ${surahAr} · ${range}`,
+  `${NAMES[result.reciter] ? "القارئ: " + NAMES[result.reciter] + "\n" : ""}بيانات القرآن مقدّمة من Quran Foundation`,
   `https://kunuzalmihrab.com/ar/quran/${result.surah}`,
   "كنوز المحراب · kunuzalmihrab.com",
   hashtags({ n, date: dateObj, h: hijri, isDua: IS_DUA }),
 ].join("\n\n");
-// The credit line for Quran.com and tanzil.net is left out of the caption at the owner's request (2026-12-19);
-// if either rights holder objects, bring it back here.
+// Credit (restored 2026-12-20 after Quran Foundation's written reply: video use is allowed on condition that the video or its
+// caption credits Quran Foundation and names the reciter). The Tanzil line is still left out at the owner's request.
 writeFileSync(path.join(out, "caption.txt"), caption);
 log("caption ready (" + caption.length + " chars)");
 
