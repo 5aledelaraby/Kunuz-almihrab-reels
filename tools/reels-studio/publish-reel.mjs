@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "node:fs";
 import path from "node:path";
+import { hijriOf, hijriLabel, hashtags } from "./hijri.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
@@ -110,6 +111,8 @@ const IS_DUA = slot.startsWith("d");
 const PASSAGES = IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
+const dateObj = new Date(date + "T12:00:00Z");
+const hijri = hijriOf(dateObj);
 const NAMES = {
   7: "الشيخ مشاري راشد العفاسي",
   3: "الشيخ عبد الرحمن السديس",
@@ -196,6 +199,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     FROM: String(from),
     TO: String(to),
     RECITER: String(reciter),
+    HIJRI_LABEL: hijriLabel(hijri),
   });
   if (r.status !== 0) {
     log("render failed:", String(r.stderr || r.stdout).slice(-600));
@@ -235,6 +239,7 @@ const caption = [
   "الصوت: مؤسسة القرآن (Quran.com) · نص القرآن: مشروع تنزيل (tanzil.net)",
   `https://kunuzalmihrab.com/ar/quran/${result.surah}`,
   "كنوز المحراب · kunuzalmihrab.com",
+  hashtags({ n, date: dateObj, h: hijri, isDua: IS_DUA }),
 ].join("\n\n");
 if (!caption.includes("Quran.com") || !caption.includes("tanzil.net")) {
   console.error("caption lacks credit");

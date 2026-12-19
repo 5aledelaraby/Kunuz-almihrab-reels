@@ -217,12 +217,14 @@ canvas{position:absolute;left:0;top:0}
 .v{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-family:Q;line-height:2.05;opacity:0;flex-wrap:wrap;column-gap:.32em;align-content:center}
 .w{display:inline-block;will-change:transform}
 .ref{position:absolute;left:0;width:${W}px;text-align:center;font-family:P;font-weight:400;font-size:40px;letter-spacing:2px}
+.hij{position:absolute;left:0;top:96px;width:${W}px;text-align:center;font-family:P;font-weight:700;font-size:44px;letter-spacing:1px}
 .cred{position:absolute;left:0;width:${W}px;text-align:center;font-family:P,I}
 .band{position:absolute;left:0;top:1590px;width:${W}px;height:330px;background:#16866C;text-align:center;font-family:P;color:#fff}
 .band .n{font-weight:700;font-size:96px;line-height:1;margin-top:78px}
 .band .u{font-family:I,P;font-weight:400;font-size:40px;margin-top:22px;opacity:.92;direction:ltr}
 </style><body>
 <canvas id="c" width="${W}" height="${H}"></canvas>
+<div class="hij" id="hij">${process.env.HIJRI_LABEL ?? ""}</div>
 <div class="ref" id="ref"></div>
 <div id="vs"></div>
 <div class="cred" id="reciter" style="top:1400px;font-weight:700;font-size:54px">${RECITERS_AR[RECITER]}</div>
@@ -254,7 +256,7 @@ let CFG;
 function layout(cfg){CFG=cfg;
  document.querySelectorAll('.v').forEach(d=>{const b=cfg.box;d.style.left=b.left+'px';d.style.width=b.width+'px';d.style.top=b.top+'px';d.style.height=b.height+'px';d.style.fontSize=(parseFloat(d.dataset.fs)*cfg.fs)+'px'});
  const r=document.getElementById('ref');r.style.top=cfg.refTop+'px';r.style.color=cfg.accentCss;
- document.getElementById('reciter').style.color=cfg.reciterCss;document.getElementById('surahline').style.color=cfg.surahCss;}
+ document.getElementById('hij').style.color=cfg.reciterCss;document.getElementById('reciter').style.color=cfg.reciterCss;document.getElementById('surahline').style.color=cfg.surahCss;}
 function drawText(t){
  let shown=null;
  P.timeline.forEach((s,i)=>{const el=document.getElementById('v'+i);
