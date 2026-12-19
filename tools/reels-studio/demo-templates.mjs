@@ -443,6 +443,11 @@ for (const id of templates) {
         "0:v",
         "-map",
         "1:a",
+        // the JPEG frames are full range; convert to normal (limited) range explicitly so every ffmpeg version agrees
+        "-vf",
+        "scale=in_range=full:out_range=limited,format=yuv420p",
+        "-color_range",
+        "tv",
         ...enc,
         ...common,
       ];
