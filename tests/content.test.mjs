@@ -84,9 +84,11 @@ test("workflow slots, scripts and table agree", () => {
   const table = [...wf.matchAll(/(\w+):\d+:\d+(?=[ "])/g)].map((m) => m[1]);
   const reelSlots = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   const postSlots = readFileSync(path.join(root, "tools/posts/publish-post.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
-  const scripts = new Set([...reelSlots, ...postSlots]);
+  // x1 is the diagnostic audio Reel: a dispatch option only, never scheduled
+  const scripts = new Set([...reelSlots, ...postSlots, "x1"]);
+  const scheduled = new Set([...reelSlots, ...postSlots]);
   assert.deepEqual([...options].sort(), [...scripts].sort(), "dispatch options differ from the scripts' slots");
-  assert.deepEqual([...new Set(table)].sort(), [...scripts].sort(), "the schedule table differs from the scripts' slots");
+  assert.deepEqual([...new Set(table)].sort(), [...scheduled].sort(), "the schedule table differs from the scripts' slots");
 });
 
 test("the reciter list is not empty and has no duplicates", () => {
