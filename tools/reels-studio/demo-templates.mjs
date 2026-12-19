@@ -496,6 +496,34 @@ const worlds={
   ctx.beginPath();ctx.arc(cx,cy,112,0,7);ctx.lineWidth=2;ctx.strokeStyle='rgba(227,196,128,.45)';ctx.stroke();
   const tw=FL.title.split(' ');const tl=tw.length>1?[tw.slice(0,Math.ceil(tw.length/2)).join(' '),tw.slice(Math.ceil(tw.length/2)).join(' ')]:[FL.title];
   ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction='rtl';ctx.font='700 44px Q, serif';ctx.fillStyle='#F3D58A';tl.forEach((ln,q)=>ctx.fillText(ln,cx,cy+(q-(tl.length-1)/2)*58));ctx.restore();
+  let v=ctx.createRadialGradient(540,H/2,560,540,H/2,1300);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}},
+ tree:{cfg:{mode:'highlight',base:[246,242,233],accent:[227,196,128],dim:.5,fs:.6,shift:0,recTop:1385,noRef:1,box:{left:90,width:900,top:1130,height:230},refTop:1100,accentCss:'#E3C480',reciterCss:'#E3C480',surahCss:'#F6F2E9'},
+ // a tree that grows while the passage is recited: one branch per phrase, a cluster of leaves and the phrase itself at its tip
+ draw(t,e){const FL=P.flower||{title:'',petals:[]};
+  let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#06151c');g.addColorStop(.55,'#0c2a2c');g.addColorStop(1,'#08181b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(let k=0;k<60;k++){const x=rnd(k)*W,y=rnd(k+99)*1000+60,tw=.4+.6*Math.abs(Math.sin(t*.7+k));ctx.fillStyle='rgba(255,246,220,'+(.08+.3*tw*rnd(k+7))+')';ctx.fillRect(x,y,2,2);}
+  for(let k=0;k<26;k++){const x=(rnd(k+300)*W+Math.sin(t*.4+k)*40)%W,y=((rnd(k+400)*1100-t*(14+rnd(k)*16))%1100+1100)%1100+200;ctx.fillStyle='rgba(180,255,200,'+(.12+.25*rnd(k+9))+')';ctx.beginPath();ctx.arc(x,y,1.5+rnd(k+5)*2,0,7);ctx.fill();}
+  const n=FL.petals.length||1,fx=540,fy=930,gy=1085;
+  let active=-1;FL.petals.forEach((p,i)=>{if(t>=p.at)active=i});
+  const grow=ease(clamp((t-0.3)/1.6));
+  let gl=ctx.createRadialGradient(fx,880,20,fx,880,520);gl.addColorStop(0,'rgba(120,230,170,'+(.10+.10*e)+')');gl.addColorStop(1,'rgba(120,230,170,0)');ctx.fillStyle=gl;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(70,52,34,.9)';ctx.beginPath();ctx.ellipse(540,gy+6,260,26,0,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(120,90,60,.9)';ctx.lineCap='round';
+  ctx.lineWidth=34;ctx.beginPath();ctx.moveTo(540,gy);ctx.bezierCurveTo(528,gy-60*grow,552,gy-130*grow,fx,gy-(gy-fy)*grow);ctx.stroke();
+  const pal=[[255,214,120],[150,230,160],[255,170,110],[120,220,210],[255,140,170],[190,200,255],[170,230,140],[255,200,150]];
+  const pts=FL.petals.map((p,i)=>{const th=(-165+(n>1?i*150/(n-1):82))*Math.PI/180;const sc=i%2?0.68:1;const x=fx+Math.cos(th)*360*sc,y=(fy-40)+Math.sin(th)*215*sc;return{x,y,cx:fx+(x-fx)*.25,cy:fy-90-(i%3)*25}});
+  FL.petals.forEach((p,i)=>{const k=clamp((t-p.at)/.9),pe=ease(k);if(pe<=0)return;const q=pts[i],c=pal[i%pal.length];const hot=i===active?1:.6;
+   ctx.strokeStyle='rgba(120,90,60,'+(.95)+')';ctx.lineWidth=12-Math.min(5,i*.5);ctx.beginPath();ctx.moveTo(fx,fy);
+   const m=Math.max(2,Math.round(40*pe));for(let u=1;u<=m;u++){const r=u/40*(pe>=1?1:1);const a=Math.min(1,u/m*pe);const bx=(1-a)*(1-a)*fx+2*(1-a)*a*q.cx+a*a*q.x,by=(1-a)*(1-a)*fy+2*(1-a)*a*q.cy+a*a*q.y;ctx.lineTo(bx,by);}ctx.stroke();
+   const lp=clamp((k-.45)/.55);if(lp>0){const R=40*ease(lp);
+    let lg=ctx.createRadialGradient(q.x,q.y,2,q.x,q.y,R*2.4);lg.addColorStop(0,col(c,.5*hot*lp));lg.addColorStop(1,col(c,0));ctx.fillStyle=lg;ctx.fillRect(q.x-R*3,q.y-R*3,R*6,R*6);
+    for(let f=0;f<6;f++){const an=f*Math.PI/3+i;ctx.save();ctx.translate(q.x,q.y);ctx.rotate(an);ctx.beginPath();ctx.ellipse(R*.7,0,R*.75,R*.34,0,0,7);ctx.fillStyle=col(c,(.55+.3*(i===active?e:0))*hot*lp);ctx.shadowColor=col(c,.8*hot*lp);ctx.shadowBlur=i===active?30:10;ctx.fill();ctx.restore();}
+    ctx.beginPath();ctx.arc(q.x,q.y,R*.28,0,7);ctx.fillStyle='rgba(255,243,207,'+(.9*lp)+')';ctx.fill();
+    const words=p.label.split(' ');const lines=words.length>2?[words.slice(0,Math.ceil(words.length/2)).join(' '),words.slice(Math.ceil(words.length/2)).join(' ')]:[p.label];
+    ctx.save();ctx.globalAlpha=clamp(lp*1.4);ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction='rtl';ctx.font='700 34px P, serif';ctx.shadowColor='rgba(0,0,0,.85)';ctx.shadowBlur=8;ctx.fillStyle=i===active?'#FFF3CF':'rgba(255,243,207,.78)';
+    lines.forEach((ln,z)=>ctx.fillText(ln,q.x,i%2?q.y+R+30+z*40:q.y-R-26-(lines.length-1-z)*40));ctx.restore();}
+  });
+  const tw=FL.title;ctx.save();ctx.globalAlpha=clamp(grow*1.5);ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction='rtl';ctx.font='700 40px Q, serif';ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=10;ctx.fillStyle='#F3D58A';ctx.fillText(tw,540,gy+2);ctx.restore();
   let v=ctx.createRadialGradient(540,H/2,560,540,H/2,1300);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}}
 };
 let WORLD='geometry';

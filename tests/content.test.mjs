@@ -85,7 +85,7 @@ test("workflow slots, scripts and table agree", () => {
   const reelSlots = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   const postSlots = readFileSync(path.join(root, "tools/posts/publish-post.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   // x1 and x2 are the diagnostic audio Reels, y1..y3 the fixed try-out Reels: a dispatch option only, never scheduled
-  const scripts = new Set([...reelSlots, ...postSlots, "x1", "x2", "y1", "y2", "y3"]);
+  const scripts = new Set([...reelSlots, ...postSlots, "x1", "x2", "y1", "y2", "y3", "z1", "z2"]);
   const scheduled = new Set([...reelSlots, ...postSlots]);
   assert.deepEqual([...options].sort(), [...scripts].sort(), "dispatch options differ from the scripts' slots");
   assert.deepEqual([...new Set(table)].sort(), [...scheduled].sort(), "the schedule table differs from the scripts' slots");

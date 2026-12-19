@@ -70,3 +70,7 @@ Facebook covers the top ~270 px and the bottom third of a Reel with its own butt
 ## Try-out Reels y1..y3 (2026-12-20)
 
 Dispatch-only, never scheduled: y1 Fussilat 41:30-31 (Alafasy), y2 Al-Kahf 18:46 (Maher Al-Muaiqly), y3 Qaf 50:16 (Husary). Normal Reels with the usual caption, for trying different sheikhs on Facebook. Defined in `FIXED` in `publish-reel.mjs`.
+
+## Tree Reels z1, z2 (2026-12-20)
+
+Dispatch-only try-outs of the flower idea as a growing tree (`tree` template in `demo-templates.mjs`): a branch grows for each phrase of the passage, with a cluster of leaves and the phrase at its tip. Same passages, phrases and checks as the flower Reels (every word shown is a word of the ayah). Not scheduled until the owner has seen them.
