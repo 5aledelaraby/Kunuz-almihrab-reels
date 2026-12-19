@@ -85,17 +85,27 @@ const stamps = meta.audio_file.timestamps;
 const audioFile = path.join(work, `${RECITER}-${surah}.mp3`);
 if (!existsSync(audioFile)) execFileSync("curl", ["-sf", "-o", audioFile, meta.audio_file.audio_url]);
 const firstStamp = stamps.find((x) => x.verse_key === verses[0].key);
-if (!firstStamp || !firstStamp.segments.length) fail("no word timing for the first ayah");
-const T0 = firstStamp.segments[0][1] - 50; // ms: start 50 ms before the first word
+if (!firstStamp) fail("no timing for the first ayah");
+// word timing is used when the provider's segments match the text word for word; otherwise the ayah's own start and end
+// (also from the provider) are used and the whole ayah shows at once. Nothing is ever estimated.
+const wordsOk = (st, words) =>
+  !!st && st.segments.length === words.length && st.segments.every(([i, from, to], k) => i === k + 1 && to > from);
+const firstWords = verses[0].textUthmani.split(/\s+/).filter(Boolean);
+const T0 = (wordsOk(firstStamp, firstWords) ? firstStamp.segments[0][1] : firstStamp.timestamp_from) - 50; // ms: 50 ms before the first word (or ayah)
 const timeline = verses.map((v) => {
   const words = v.textUthmani.split(/\s+/).filter(Boolean); // stray spaces in the dataset are ignored; letters and marks are never touched
   const st = stamps.find((s) => s.verse_key === v.key);
-  if (!st || st.segments.length !== words.length)
-    fail(`${v.key}: ${words.length} words in the text but ${st ? st.segments.length : 0} timing segments`);
-  const ws = st.segments.map(([i, from, to], k) => {
-    if (i !== k + 1 || to <= from) fail(`${v.key}: bad segment ${JSON.stringify([i, from, to])}`);
-    return { text: words[k], from: PRE + (from - T0) / 1000, to: PRE + (to - T0) / 1000 };
-  });
+  if (!st) fail(`${v.key}: no timing from the provider`);
+  let ws;
+  if (wordsOk(st, words)) {
+    ws = st.segments.map(([, from, to], k) => ({ text: words[k], from: PRE + (from - T0) / 1000, to: PRE + (to - T0) / 1000 }));
+  } else {
+    if (!(st.timestamp_to > st.timestamp_from)) fail(`${v.key}: no usable timing`);
+    console.log(`${v.key}: word timing does not match the text; using the ayah's own start and end`);
+    const from = PRE + (st.timestamp_from - T0) / 1000;
+    const to = PRE + (st.timestamp_to - T0) / 1000;
+    ws = words.map((text) => ({ text, from, to }));
+  }
   return { key: v.key, text: words.join(" "), start: ws[0].from, end: ws[ws.length - 1].to, words: ws };
 });
 const lastWordEnd = timeline[timeline.length - 1].words.at(-1).to;

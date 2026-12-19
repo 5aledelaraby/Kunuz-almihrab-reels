@@ -16,8 +16,16 @@
   "nameArabic": "الأعراف"
  },
  {
+  "number": 13,
+  "nameArabic": "الرعد"
+ },
+ {
   "number": 14,
   "nameArabic": "ابراهيم"
+ },
+ {
+  "number": 16,
+  "nameArabic": "النحل"
  },
  {
   "number": 17,
@@ -48,6 +56,26 @@
   "nameArabic": "الفرقان"
  },
  {
+  "number": 29,
+  "nameArabic": "العنكبوت"
+ },
+ {
+  "number": 39,
+  "nameArabic": "الزمر"
+ },
+ {
+  "number": 40,
+  "nameArabic": "غافر"
+ },
+ {
+  "number": 41,
+  "nameArabic": "فصلت"
+ },
+ {
+  "number": 50,
+  "nameArabic": "ق"
+ },
+ {
   "number": 55,
   "nameArabic": "الرحمن"
  },
@@ -58,6 +86,10 @@
  {
   "number": 59,
   "nameArabic": "الحشر"
+ },
+ {
+  "number": 64,
+  "nameArabic": "التغابن"
  },
  {
   "number": 67,

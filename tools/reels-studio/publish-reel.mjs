@@ -48,6 +48,24 @@ const QURAN_PASSAGES = [
   [106, 1, 4],
   [107, 1, 7],
   [95, 1, 8],
+  // moving passages from across the Quran (whole ayat, checked against the Tanzil text)
+  [39, 53, 53],
+  [2, 152, 152],
+  [2, 186, 186],
+  [13, 28, 28],
+  [3, 139, 139],
+  [2, 155, 157],
+  [50, 16, 16],
+  [3, 185, 185],
+  [55, 26, 27],
+  [41, 30, 31],
+  [3, 173, 174],
+  [40, 60, 60],
+  [16, 97, 97],
+  [59, 18, 18],
+  [18, 46, 46],
+  [64, 11, 11],
+  [29, 69, 69],
 ];
 // Duas that are themselves Quran verses (whole ayat, text from the Tanzil file; surah, from, to). Slots d1..d5 use these.
 // Each one was read against the Tanzil text; timing trouble moves on to the next one, as for every passage.
