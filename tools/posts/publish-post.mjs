@@ -1,5 +1,7 @@
 // One picture post on the Facebook Page (see README.md). Usage: node publish-post.mjs <slot p1..p5> <outDir> <stateFile>
 // Kinds: prophet (a Quran passage about a Prophet, Tanzil text verbatim, with a question that the passage answers)
+//        tafsir  (one ayah with its short explanation from al-Tafsir al-Muyassar, King Fahd Complex, read from
+//                 AlQuran.cloud during the run, not stored; its re-use terms are still unverified: owner decision 2026-12-19)
 //        surah   (facts about a surah from the Quran Foundation chapters API, read during the run, not stored).
 // Env: REELS_MODE (dry|publish), FB_PAGE_TOKEN, optional REELS_PAGE_ID, REELS_DATE.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
@@ -50,7 +52,8 @@ const PROPHETS = [
   ["موسى", PEACE, "موسى عند البحر والجيش وراهم.. قال إيه؟ 🌊", 26, 61, 62],
   ["إدريس", PEACE, "إدريس.. اتوصف في القرآن بإيه؟", 19, 56, 57],
 ];
-const kind = ["p1", "p3", "p5"].includes(slot) ? "prophet" : "surah";
+const TAFSIR_AYAT = [[2,152],[2,153],[2,186],[3,139],[13,28],[94,5],[94,6],[93,3],[93,5],[65,3],[39,53],[40,60],[20,46],[57,4],[50,16]];
+const kind = ["p1", "p3", "p5"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : "surah";
 const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
 
 let card; // {title, hook, body, foot}
@@ -83,8 +86,42 @@ if (kind === "prophet") {
     "كنوز المحراب · kunuzalmihrab.com",
     hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #قصص_الأنبياء",
   ].join("\n\n");
+} else if (kind === "tafsir") {
+  const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
+    .split("\n")
+    .filter((l) => l && !l.startsWith("#"))
+    .map((l) => l.split("|"))
+    .map(([su, ay, ...t]) => ({ s: +su, a: +ay, t: t.join("|") }));
+  const surahs = JSON.parse(readFileSync(path.join(repo, "data/surah-names.json"), "utf8"));
+  const k0 = Math.floor(n / 5);
+  let done = false;
+  for (let t = 0; t < TAFSIR_AYAT.length && !done; t++) {
+    const [s, a] = TAFSIR_AYAT[(k0 + t) % TAFSIR_AYAT.length];
+    const res = await fetch(`https://api.alquran.cloud/v1/ayah/${s}:${a}/ar.muyassar`);
+    if (!res.ok) continue;
+    const d = (await res.json()).data;
+    const tafsir = String(d?.text ?? "").trim();
+    const ayah = tanzil.find((x) => x.s === s && x.a === a);
+    const surahAr = surahs.find((x) => x.number === s)?.nameArabic;
+    if (d?.edition?.identifier !== "ar.muyassar" || !tafsir || tafsir.length > 420 || !ayah || !surahAr) continue;
+    surahNo = s;
+    const text = ayah.t.split(/\s+/).filter(Boolean).join(" ");
+    card = { title: `سورة ${surahAr} · الآية ${AD(a)}`, hook: "إيه معنى الآية دي؟ 🤍", body: text, foot: "", tafsir };
+    caption = [
+      "إيه معنى الآية دي؟ 🤍",
+      text,
+      `سورة ${surahAr} · الآية ${AD(a)}`,
+      `التفسير الميسر:\n${tafsir}`,
+      "نص القرآن: مشروع تنزيل (tanzil.net) · التفسير الميسر: مجمع الملك فهد لطباعة المصحف الشريف",
+      `https://kunuzalmihrab.com/ar/quran/${s}`,
+      "كنوز المحراب · kunuzalmihrab.com",
+      hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #تفسير #التفسير_الميسر",
+    ].join("\n\n");
+    done = true;
+  }
+  if (!done) throw new Error("no ayah with a usable Muyassar text");
 } else {
-  const k = Math.floor(n / 5) * 2 + ["p2", "p4"].indexOf(slot);
+  const k = Math.floor(n / 5);
   surahNo = ((k * 7) % 114) + 1; // 7 and 114 share no factor: every surah comes up once in 114 posts
   const res = await fetch(`https://api.quran.com/api/v4/chapters/${surahNo}?language=ar`);
   if (!res.ok) throw new Error(`chapters API HTTP ${res.status}`);
@@ -116,22 +153,32 @@ if (kind === "prophet") {
 // ---- image (1080x1350), Playwright ----
 const font = (rel) => pathToFileURL(path.join(repo, "node_modules/@fontsource", rel)).href;
 const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+// five colour themes, a different one for each post of the day and a shift every day: [centre, middle, edge, band, gold]
+const THEMES = [
+  ["#1b5a4a", "#0f3b31", "#082620", "#16866C", "#E3C480"],
+  ["#1d3f6e", "#12284a", "#0a1830", "#2a5f9e", "#F0D9A0"],
+  ["#5a2a3a", "#3a1824", "#240e16", "#8a3d55", "#F0D2A0"],
+  ["#4a3d1a", "#2f2610", "#1d1708", "#8a6d1f", "#F3E2A9"],
+  ["#2f3f4f", "#1c2833", "#111a22", "#46647f", "#E6D3A3"],
+];
+const TH = THEMES[(n + dayNo) % THEMES.length];
 const long = card.body.length > 160;
-const bodyPx = kind === "surah" ? 64 : long ? 54 : card.body.length > 70 ? 66 : 80;
+const bodyPx = card.tafsir ? (card.body.length > 120 ? 46 : 56) : kind === "surah" ? 64 : long ? 54 : card.body.length > 70 ? 66 : 80;
 const html = `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
 @font-face{font-family:P;font-weight:400 700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-500-normal.woff2")})}
 @font-face{font-family:P;font-weight:700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2")})}
-html,body{margin:0;width:1080px;height:1350px;background:#0b2f28;overflow:hidden;font-family:P;direction:rtl}
-.bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,#1b5a4a 0,#0f3b31 55%,#082620 100%)}
-.top{position:absolute;top:90px;width:1080px;text-align:center;color:#E3C480;font-weight:700;font-size:54px}
+html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidden;font-family:P;direction:rtl}
+.bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,${TH[0]} 0,${TH[1]} 55%,${TH[2]} 100%)}
+.top{position:absolute;top:90px;width:1080px;text-align:center;color:${TH[4]};font-weight:700;font-size:54px}
 .hook{position:absolute;top:210px;width:900px;left:90px;text-align:center;color:#F6F2E9;font-size:44px;line-height:1.6}
-.body{position:absolute;left:90px;width:900px;top:380px;height:600px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" ? "P" : "Q"}}
-.foot{position:absolute;top:1030px;width:1080px;text-align:center;color:#E3C480;font-size:40px}
-.band{position:absolute;left:0;top:1190px;width:1080px;height:160px;background:#16866C;text-align:center;color:#fff}
+.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" ? "P" : "Q"}}
+.taf{position:absolute;left:90px;width:900px;top:800px;text-align:center;color:#E8EEE9;font-size:38px;line-height:1.8}
+.foot{position:absolute;top:1030px;width:1080px;text-align:center;color:${TH[4]};font-size:40px}
+.band{position:absolute;left:0;top:1190px;width:1080px;height:160px;background:${TH[3]};text-align:center;color:#fff}
 .band .n{font-weight:700;font-size:62px;margin-top:20px}.band .u{font-size:30px;opacity:.92;direction:ltr}
 </style><div class="bg"></div><div class="top">${esc(card.title)}</div><div class="hook">${esc(card.hook)}</div>
-<div class="body">${esc(card.body)}</div><div class="foot">${esc(card.foot)}</div>
+<div class="body">${esc(card.body)}</div>${card.tafsir ? `<div class="taf">${esc(card.tafsir)}</div>` : ""}<div class="foot">${esc(card.foot)}</div>
 <div class="band"><div class="n">كنوز المحراب</div><div class="u">kunuzalmihrab.com</div></div>`;
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
