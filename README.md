@@ -12,7 +12,8 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 | `p1 p3 p5` | Picture posts: a Quran passage about a Prophet | `tools/posts/publish-post.mjs` |
 | `p2` | Picture post: facts about a surah | same |
 | `p4` | Picture post: an ayah and its al-Muyassar explanation | same |
-| `i1..i5` | The same kinds in 8 other languages (Quran text stays Arabic) | same, texts in `tools/posts/langs.mjs` |
+| `i1 i2 i3` | The same kinds in 8 other languages (Quran text stays Arabic); each slot once a week | same, texts in `tools/posts/langs.mjs` |
+| `t1 t2` / `t3 t4` | Text posts pointing to a section of the site, in Arabic / in another language (once a week each) | same |
 
 Five of the Reels (`am d2 e6 s4 d5`) are also published as Page video Stories. Every post carries the Hijri date, the fixed hashtags `#كنوز_المحراب` (and `#KunuzAlMihrab` in other languages) and a rotating set of others (`tools/reels-studio/hijri.mjs`, `tools/posts/langs.mjs`).
 

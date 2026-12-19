@@ -62,6 +62,8 @@ jobs:
           slots=""
           for row in $table; do
             IFS=: read -r name start idx <<< "$row"
+            # the posts in other languages (i1 i2 i3 t3 t4) come once a week each, on different days
+            case "$name" in i1|i2|i3|t3|t4) [ $(( (day + idx) % 7 )) -eq 0 ] || continue ;; esac
             chosen=$(( start + (day + idx) % 3 ))
             # the next hour too: a delayed schedule still catches up, and a slot already posted today is skipped by the script
             if [ "$hour" = "$chosen" ] || [ "$hour" = "$(( chosen + 1 ))" ]; then slots="$slots $name"; fi
