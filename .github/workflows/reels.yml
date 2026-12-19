@@ -91,6 +91,7 @@ jobs:
         env:
           REELS_MODE: ${{ steps.plan.outputs.mode }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          REELS_PAGE_ID: ${{ vars.REELS_PAGE_ID }}
         run: node tools/reels-studio/publish-reel.mjs "${{ steps.plan.outputs.slot }}" out state/reels-log.json
       - name: Keep the dry-run video for one day
         if: steps.plan.outputs.go == 'true' && steps.plan.outputs.mode == 'dry' && always()

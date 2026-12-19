@@ -200,7 +200,8 @@ if (MODE !== "publish") {
 }
 
 // ---- publish (Meta Reels API v25.0): start -> upload bytes -> finish -> poll ----
-const token = process.env.FB_PAGE_TOKEN?.trim();
+let token = process.env.FB_PAGE_TOKEN?.trim();
+const givenToken = token;
 if (!token) {
   console.error("FB_PAGE_TOKEN missing");
   process.exit(1);
@@ -231,10 +232,28 @@ const retry = async (f, what) => {
   throw last;
 };
 try {
-  // the Page's own id comes from its access token
-  const pageId = String(
-    (await jf(`${G}/me?fields=id`, { headers: { Authorization: `Bearer ${token}` } }, "me")).id,
-  );
+  // A Page token knows its own Page (/me is the Page). A user token does not: then the Page and its own token
+  // come from /me/accounts (REELS_PAGE_ID picks one when the user manages several; otherwise the name must match).
+  const me = await jf(`${G}/me?fields=id,name`, { headers: { Authorization: `Bearer ${token}` } }, "me");
+  let pageId = String(me.id);
+  const acc = await jf(
+    `${G}/me/accounts?fields=id,name,access_token&limit=100`,
+    { headers: { Authorization: `Bearer ${token}` } },
+    "accounts",
+  ).catch(() => null);
+  if (acc?.data?.length) {
+    const wanted = process.env.REELS_PAGE_ID?.trim();
+    const hits = acc.data.filter((p) => (wanted ? p.id === wanted : /محراب|mihrab/i.test(p.name ?? "")));
+    const pick = hits.length === 1 ? hits[0] : acc.data.length === 1 ? acc.data[0] : null;
+    if (!pick) {
+      throw new Error(
+        `the token manages ${acc.data.length} Pages and none could be chosen; set the variable REELS_PAGE_ID to the Page id`,
+      );
+    }
+    pageId = pick.id;
+    token = pick.access_token;
+    log(`using the Page "${pick.name}" (${acc.data.length} managed)`);
+  }
   const start = await retry(
     () =>
       jf(
@@ -313,7 +332,7 @@ try {
   }
 } catch (e) {
   entry.status = entry.status === "finished" ? "finished-unconfirmed" : "failed";
-  entry.error = String(e.message).replace(token, "***");
+  entry.error = String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***");
   console.error(entry.error);
 }
 state.reels = state.reels.filter((r) => r.key !== key).concat(entry);
