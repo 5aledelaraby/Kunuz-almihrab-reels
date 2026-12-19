@@ -37,8 +37,8 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 
 ## Rights (open items, decided by the owner)
 
-- Quran text: Tanzil (CC BY 3.0), credited in every caption.
-- Audio and surah facts: Quran Foundation (credited). The owner states Quran Foundation approved the use; no written text is on file. Facebook can still mute a Reel when a recording's rights holder claims it; remove that reciter (see above).
+- Quran text: Tanzil (CC BY 3.0). **Open item:** at the owner's request (2026-12-19) the Tanzil and Quran.com credit lines are no longer in captions, and the reciter's name is no longer in the video or the caption. CC BY 3.0 asks for attribution and Quran Foundation's developer terms ask for credit on videos: if either rights holder objects, put the lines back (`tools/reels-studio/publish-reel.mjs`, `tools/posts/publish-post.mjs`, and the reciter line in `demo-templates.mjs`).
+- Audio and surah facts: Quran Foundation (not credited in captions at the moment, see above). The owner states Quran Foundation approved the use; no written text is on file. Facebook can still mute a Reel when a recording's rights holder claims it; remove that reciter (see above).
 - Al-Tafsir al-Muyassar (King Fahd Complex): re-use terms are **not verified**. Used at the owner's decision on 2026-12-19, read from AlQuran.cloud during the run and credited in the caption; to be cleared with the rights holder.
 - Languages: no Quran translation is used because translations have their own rights holders. If a licensed one is found, it can be added in `langs.mjs`.
 
@@ -47,3 +47,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 - The Hijri date uses the Umm al-Qura calendar and can differ by a day from local moon sighting.
 - Quran Foundation word timing often does not match the text word for word; those verses appear as a whole.
 - Stories need a fresh upload of the video; if Facebook refuses it, only the log shows it.
+
+## Frame (all Reels)
+
+Facebook covers the top ~270 px and the bottom third of a Reel with its own buttons and caption, so the brand header (Hijri date, logo, name, site address in colours) sits at y 260-490, the passage and surah line stay above y ~1450, and the bottom third is only a soft fade. Light templates (`lt` in a template's config) get a darker header colour.

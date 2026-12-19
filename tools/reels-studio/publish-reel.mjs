@@ -177,7 +177,7 @@ if (!result) {
   process.exit(1);
 }
 
-// ---- caption: Tanzil text verbatim, reference, reciter, credits, link ----
+// ---- caption: Tanzil text verbatim, reference, reciter, link ----
 const ayat = tanzil.filter((a) => a.surah === result.surah && a.ayah >= result.from && a.ayah <= result.to);
 const surahAr = surahs.find((x) => x.number === result.surah).nameArabic;
 const range =
@@ -187,16 +187,12 @@ const caption = [
   ...(IS_FLOWER ? ["كم صفة من هذه الصفات تجدها في نفسك؟ 🤍"] : []),
   ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
   `سورة ${surahAr} · ${range}`,
-  `القارئ: ${NAMES[result.reciter]}`,
-  "الصوت: مؤسسة القرآن (Quran.com) · نص القرآن: مشروع تنزيل (tanzil.net)",
   `https://kunuzalmihrab.com/ar/quran/${result.surah}`,
   "كنوز المحراب · kunuzalmihrab.com",
   hashtags({ n, date: dateObj, h: hijri, isDua: IS_DUA }),
 ].join("\n\n");
-if (!caption.includes("Quran.com") || !caption.includes("tanzil.net")) {
-  console.error("caption lacks credit");
-  process.exit(1);
-}
+// The credit line for Quran.com and tanzil.net is left out of the caption at the owner's request (2026-12-19);
+// if either rights holder objects, bring it back here.
 writeFileSync(path.join(out, "caption.txt"), caption);
 log("caption ready (" + caption.length + " chars)");
 
