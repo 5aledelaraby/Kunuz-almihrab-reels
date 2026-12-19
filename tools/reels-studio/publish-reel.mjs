@@ -1,7 +1,7 @@
 /* global process, console, fetch, URLSearchParams, setTimeout */
 // One Reel, start to finish, on a GitHub Actions runner (or locally):
 //   plan (rotation) -> duplicate check -> render -> measure -> quality gate -> caption -> publish -> log.
-// Usage: node tools/reels-studio/publish-reel.mjs <slot: am|pm> <outDir> <stateFile>
+// Usage: node tools/reels-studio/publish-reel.mjs <slot: am|s2|s3|s4|pm> <outDir> <stateFile>
 // Env: REELS_MODE = dry (default) | publish ; FB_PAGE_ID, FB_PAGE_TOKEN (only for publish; never printed);
 //      REELS_DATE (YYYY-MM-DD, optional override for tests).
 // Never publishes in dry mode. Exits 0 on a clean skip (already done) and 1 on any failure.
@@ -11,8 +11,9 @@ import path from "node:path";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
-if (!["am", "pm"].includes(slot) || !outArg || !stateArg) {
-  console.error("usage: node publish-reel.mjs <am|pm> <outDir> <stateFile>");
+const SLOTS = ["am", "s2", "s3", "s4", "pm"];
+if (!SLOTS.includes(slot) || !outArg || !stateArg) {
+  console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
 }
 const out = path.resolve(outArg);
@@ -45,7 +46,7 @@ const PASSAGES = [
   [95, 1, 8],
 ];
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
-const n = dayNo * 2 + (slot === "pm" ? 1 : 0);
+const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
 const NAMES = {
   7: "الشيخ مشاري راشد العفاسي",
   3: "الشيخ عبد الرحمن السديس",
