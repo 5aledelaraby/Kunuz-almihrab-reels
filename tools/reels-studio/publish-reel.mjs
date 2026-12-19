@@ -9,12 +9,12 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "node:fs";
 import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES } from "../shared/content.mjs";
-import { hijriOf, hijriLabel, hashtags } from "./hijri.mjs";
+import { hijriOf, hijriLabel, hashtags, hashtagsEn } from "./hijri.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
 const STORY_SLOTS = ["am", "d2", "f2", "s4", "d3"]; // 5 Stories a day, mixed on purpose: 2 Quran, 2 duas, 1 selected passage, spread over the day
-const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1", "f2", "f3"];
+const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1", "f2", "f3", "g1", "g2"]; // g1, g2: English Reels
 if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2") || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
@@ -28,6 +28,7 @@ const log = (...a) => console.log(`[reels ${key}]`, ...a);
 
 // ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
 const TEMPLATES = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
+const EN_TEMPLATES = TEMPLATES.filter((t) => t !== "wave"); // the wave bars would sit on top of the English text
 const TEST_RECITER = {}; // slot -> reciter id, for A/B tests only (empty in normal use)
 const RECITER_CONFIG = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8"));
 // config.weights favours some reciters (default weight 1). A smooth weighted round robin spreads the favoured ones
@@ -64,6 +65,8 @@ const RECITER_STEP = [5, 11, 7, 3, 1].find((k) => gcd(k, RECITERS.length) === 1)
 const IS_TEST = slot === "x1" || slot === "x2"; // diagnostic audio Reels (x1: Quran Foundation reciters, x2: EveryAyah reciters), see audio-test.mjs
 const IS_DUA = slot.startsWith("d");
 const IS_FLOWER = slot.startsWith("f");
+const IS_EN = slot.startsWith("g"); // English Reel: English reading and English text under the Arabic ayah
+const EN = RECITER_CONFIG.english;
 const PASSAGES = IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
@@ -156,6 +159,33 @@ function gate(v) {
   return checks;
 }
 
+// English Reels: the English text of each ayah and the surah's English name come from the Quran Foundation API during the run
+// (nothing is stored). Footnote marks are removed; the words are kept exactly as the translator wrote them.
+async function englishFor(surah, from, to) {
+  const get = async (url) => {
+    const res = await fetch(url, { headers: { "User-Agent": "kunuz-reels/1.0" } });
+    if (!res.ok) throw new Error(`${url} -> ${res.status}`);
+    return res.json();
+  };
+  const tr = [];
+  for (let a = from; a <= to; a++) {
+    const j = await get(`https://api.quran.com/api/v4/quran/translations/${EN.translation_id}?verse_key=${surah}:${a}`);
+    const text = String(j.translations?.[0]?.text ?? "")
+      .replace(/<sup[^>]*>.*?<\/sup>/g, "")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&#39;/g, "'")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) throw new Error(`no English text for ${surah}:${a}`);
+    tr.push({ key: `${surah}:${a}`, text });
+  }
+  const c = await get(`https://api.quran.com/api/v4/chapters/${surah}?language=en`);
+  const name = c.chapter?.name_simple;
+  if (!name) throw new Error("no English surah name");
+  const ayahs = from === to ? `Ayah ${from}` : `Ayat ${from}–${to}`;
+  return { tr, name, line: `Surah ${name} · ${ayahs}`, ayahs };
+}
+
 // ---- plan, render, gate; on a timing or gate failure move on to the next passage (at most 6 tries) ----
 let result = null;
 if (IS_TEST) {
@@ -192,8 +222,19 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
       } catch { break; }
     }
   }
+  if (IS_EN) reciter = EN.reader;
   const fp = IS_FLOWER ? FLOWER_PASSAGES[(n + attempt) % FLOWER_PASSAGES.length] : null;
-  const template = IS_FLOWER ? "flower" : TEMPLATES[(n * 3 + 2 + attempt) % TEMPLATES.length];
+  const tplList = IS_EN ? EN_TEMPLATES : TEMPLATES;
+  const template = IS_FLOWER ? "flower" : tplList[(n * 3 + 2 + attempt) % tplList.length];
+  let en = null;
+  if (IS_EN) {
+    try {
+      en = await englishFor(surah, from, to);
+    } catch (e) {
+      log("English text unavailable:", e.message);
+      continue;
+    }
+  }
   const dir = path.join(out, `try${attempt}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -206,6 +247,8 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     HIJRI_LABEL: hijriLabel(hijri),
     // A/B test 2026-12-20: slot d3 uses the alternative encode (linear loudness gain, higher video bitrate)
     ENCODE_B: process.env.ENCODE_B ?? "", // "" normal; "1" two-pass loudness + higher bitrate; "2".."4" faint noise bed (tests only)
+    TR_JSON: en ? JSON.stringify(en.tr) : "",
+    SURAH_LINE: en ? en.line : "",
     FLOWER_JSON: fp ? JSON.stringify({ title: fp.title, petals: fp.petals.map(([key, phrase]) => ({ key, phrase })) }) : "",
   });
   if (r.status !== 0) {
@@ -230,7 +273,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     log("streams seen:", st.join(" | "), "| ffmpeg:", sh("ffmpeg", ["-version"]).stdout.split("\n")[0]);
   }
   if (checks.some(([, ok]) => !ok)) continue;
-  result = { surah, from, to, reciter, template, video, meas };
+  result = { surah, from, to, reciter, template, video, meas, en };
 }
 if (!result) {
   console.error("no passage passed the quality gate");
@@ -242,7 +285,16 @@ const ayat = IS_TEST ? [] : tanzil.filter((a) => a.surah === result.surah && a.a
 const surahAr = surahs.find((x) => x.number === result.surah)?.nameArabic ?? "";
 const range =
   result.from === result.to ? `الآية ${AD(result.from)}` : `الآيات ${AD(result.from)}–${AD(result.to)}`;
-const caption = IS_TEST
+const captionEn = () => [
+  ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
+  result.en.tr.map((x) => x.text).join(" "),
+  `${result.en.line} (${result.surah}:${result.from === result.to ? result.from : result.from + "–" + result.to})`,
+  `English translation (${EN.translation}) read by ${EN.reader_name}\nQuran data provided by Quran Foundation`,
+  `https://kunuzalmihrab.com/en/quran/${result.surah}`,
+  "Kunuz Al-Mihrab · kunuzalmihrab.com",
+  hashtagsEn({ n, date: dateObj, h: hijri }),
+].join("\n\n");
+const caption = IS_EN ? captionEn() : IS_TEST
   ? "اختبار صوت داخلي: قرّاء بالترتيب. سيُحذف بعد الفحص.\nبيانات القرآن مقدّمة من Quran Foundation"
   : [
   ...(IS_DUA ? ["دعاء من القرآن الكريم"] : []),

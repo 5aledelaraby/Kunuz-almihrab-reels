@@ -45,3 +45,26 @@ export function hashtags({ n, date, h, isDua }) {
   if (date.getUTCDay() === 5) out.push("#جمعة_مباركة");
   return [...new Set(out)].join(" ");
 }
+
+// Hashtags for the English Reels (slots g1, g2): two fixed tags, five from the pool (seeded by n, so the same post always gets
+// the same tags), and the seasonal ones.
+const POOL_EN = [
+  "QuranRecitation", "QuranTranslation", "QuranInEnglish", "QuranVerses", "IslamicReminders", "Islam", "Muslim", "Reflection",
+  "Tadabbur", "Faith", "Iman", "Taqwa", "DailyReminder", "AyahOfTheDay", "QuranDaily", "PeacefulRecitation", "Dhikr", "Sabr",
+  "Tawakkul", "Gratitude", "Hope", "Guidance", "Mercy", "Forgiveness", "IslamicQuotes", "LearnQuran", "ListenToQuran",
+  "QuranQuotes", "MuslimCommunity", "SoulfulRecitation",
+];
+export function hashtagsEn({ n, date, h }) {
+  const out = ["#KunuzAlMihrab", "#Quran"];
+  let seed = (n + 7) * 2654435761 >>> 0;
+  const rnd = () => ((seed = (seed + 0x6d2b79f5) >>> 0), (Math.imul(seed ^ (seed >>> 15), 1 | seed) ^ (seed >>> 7)) >>> 0) / 4294967296;
+  const idx = POOL_EN.map((_, i) => i);
+  for (let k = 0; k < 5; k++) {
+    const j = k + Math.floor(rnd() * (idx.length - k));
+    [idx[k], idx[j]] = [idx[j], idx[k]];
+    out.push("#" + POOL_EN[idx[k]]);
+  }
+  if (h.month === 9) out.push("#Ramadan", "#RamadanMubarak");
+  if (date.getUTCDay() === 5) out.push("#JumuahMubarak");
+  return [...new Set(out)].join(" ");
+}

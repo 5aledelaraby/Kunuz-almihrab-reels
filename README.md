@@ -59,3 +59,10 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 ## Frame (all Reels)
 
 Facebook covers the top ~270 px and the bottom third of a Reel with its own buttons and caption, so the brand header (Hijri date, logo, name, site address in colours) sits at y 260-490, the passage and surah line stay above y ~1450, and the bottom third is only a soft fade. Light templates (`lt` in a template's config) get a darker header colour.
+
+## English Reels (2026-12-20)
+
+- Slots `g1` and `g2` (two a day, around 12:00 and 19:00 UTC): the audio is the Saheeh International translation read by Ibrahim Walk (EveryAyah, `config/reciters.json` > `english`), the Arabic ayah stays on screen as written in the Tanzil file, and the English text sits under it. Caption and hashtags are in English.
+- The English text and the English surah name are fetched from the Quran Foundation API during the run (`translation_id` 20) and are never stored in the repository. Footnote marks are removed; the words are the translator's own.
+- The text must fit the frame (the font shrinks to a floor); a passage whose Arabic or English text still does not fit, or any failed check, moves on to the next passage like every other Reel.
+- Caption credit: «English translation (Saheeh International) read by Ibrahim Walk» and «Quran data provided by Quran Foundation». The translation has its own rights holder; remove the translator name from the caption or the slot from the schedule if a platform or the rights holder objects. The posts in other languages (i1..i3) still use no translation.

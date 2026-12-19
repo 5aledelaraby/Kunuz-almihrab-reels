@@ -74,6 +74,12 @@ const rangeLabel =
     ? `الآية ${AD(verses[0].ayah)}`
     : `الآيات ${AD(verses[0].ayah)}–${AD(verses[verses.length - 1].ayah)}`;
 
+// English mode (Reels in English): TR_JSON is [{key, text}], the English text of each ayah (fetched by publish-reel.mjs
+// during the run), shown under the Arabic ayah; SURAH_LINE replaces the Arabic surah line. The Arabic text stays as is.
+const TR = process.env.TR_JSON ? JSON.parse(process.env.TR_JSON) : null;
+if (TR) for (const v of verses) if (!String(TR.find((x) => x.key === v.key)?.text ?? "").trim()) fail(`${v.key}: no English text`);
+const SURAH_LINE = process.env.SURAH_LINE ?? "";
+
 // 2. audio + timing. Quran Foundation reciters (numeric id): one chapter file with word timing. EveryAyah reciters ("ea:<folder>"):
 // one file per ayah, joined in order; the timing is each ayah's own start and end (no per-word timing exists for them).
 const EA = String(RECITER).startsWith("ea:");
@@ -297,10 +303,13 @@ const html = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><st
 @font-face{font-family:P;font-weight:400;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2")})}
 @font-face{font-family:P;font-weight:700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2")})}
 @font-face{font-family:I;font-weight:100 900;src:url(${font("../@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")})}
+@font-face{font-family:I;font-weight:100 900;src:url(${font("../@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2")});unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 html,body{margin:0;background:#0a2a24;width:${W}px;height:${H}px;overflow:hidden}
 canvas{position:absolute;left:0;top:0}
 .v{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-family:Q;line-height:2.05;opacity:0;flex-wrap:wrap;column-gap:.32em;align-content:center}
 .w{display:inline-block;will-change:transform}
+.tr{position:absolute;display:flex;align-items:flex-start;justify-content:center;text-align:center;direction:ltr;font-family:I;font-weight:500;line-height:1.4;opacity:0;text-shadow:0 2px 14px rgba(0,0,0,.75)}
+.tr span{display:block}
 .ref{position:absolute;left:0;width:${W}px;text-align:center;font-family:P;font-weight:400;font-size:40px;letter-spacing:2px}
 .topfade{position:absolute;left:0;top:0;width:${W}px;height:600px;background:linear-gradient(rgba(4,10,18,.62),rgba(4,10,18,.34) 55%,rgba(4,10,18,0))}
 .botfade{position:absolute;left:0;top:1250px;width:${W}px;height:670px;background:linear-gradient(rgba(4,10,18,0),rgba(4,10,18,.72) 45%,rgba(4,10,18,.97))}
@@ -321,9 +330,9 @@ canvas{position:absolute;left:0;top:0}
 <div class="url"><span class="pill"><span class="u1">kunuz</span><span class="u2">almihrab</span><span class="u3">.com</span></span></div>
 <div class="ref" id="ref"></div>
 <div id="vs"></div>
-<div class="cred" id="surahline" style="top:1360px;font-weight:400;font-size:48px;text-shadow:0 2px 10px rgba(0,0,0,.7)">سورة ${surahAr} · ${rangeLabel}</div>
+<div class="cred" id="surahline" style="top:1360px;font-weight:400;font-size:48px;text-shadow:0 2px 10px rgba(0,0,0,.7)">${SURAH_LINE || `سورة ${surahAr} · ${rangeLabel}`}</div>
 <script>
-const P=${JSON.stringify({ timeline, env, bands, total, FPS, flower })};
+const P=${JSON.stringify({ timeline, env, bands, total, FPS, flower, tr: TR ? verses.map((v) => TR.find((x) => x.key === v.key).text) : null })};
 const ctx=document.getElementById('c').getContext('2d');
 const W=${W},H=${H};
 const AD=n=>String(n).split('').map(d=>'٠١٢٣٤٥٦٧٨٩'[d]??d).join('');
@@ -344,12 +353,26 @@ const vs=document.getElementById('vs');
 P.timeline.forEach((t,i)=>{const d=document.createElement('div');d.className='v';d.id='v'+i;
  t.words.forEach((w,k)=>{const s=document.createElement('span');s.className='w';s.textContent=w.text;d.appendChild(s)});
  const L=t.text.length;d.dataset.fs=(L<22?104:L<40?84:74);vs.appendChild(d)});
+if(P.tr)P.tr.forEach((txt,i)=>{const d=document.createElement('div');d.className='tr';d.id='t'+i;const sp=document.createElement('span');sp.textContent=txt;d.appendChild(sp);vs.appendChild(d)});
 let CFG;
 function layout(cfg){CFG=cfg;const SH=cfg.shift??150;
  document.querySelectorAll('.v').forEach(d=>{const b=cfg.box;d.style.left=b.left+'px';d.style.width=b.width+'px';d.style.top=(b.top+SH)+'px';d.style.height=b.height+'px';d.style.fontSize=(parseFloat(d.dataset.fs)*cfg.fs)+'px'});
  const r=document.getElementById('ref');r.style.top=(cfg.refTop+SH)+'px';r.style.color=cfg.accentCss;r.style.display=cfg.noRef?'none':'block';
  if(cfg.recTop){document.getElementById('surahline').style.top=cfg.recTop+'px'}
- document.getElementById('hij').style.color=cfg.reciterCss;document.getElementById('surahline').style.color=cfg.reciterCss;}
+ document.getElementById('hij').style.color=cfg.reciterCss;document.getElementById('surahline').style.color=cfg.reciterCss;
+ window.TR_OVER=[];
+ if(P.tr){
+  // English mode: Arabic ayah smaller and higher, the English text under it, the surah line below
+  const AR={top:610,height:300},EN={top:945,height:350};
+  document.querySelectorAll('.v').forEach(d=>{d.style.left='90px';d.style.width='900px';d.style.top=AR.top+'px';d.style.height=AR.height+'px';let m=0.95;const fit=()=>{d.style.fontSize=(parseFloat(d.dataset.fs)*cfg.fs*m)+'px';const rs=Array.from(d.children).map(c=>c.getBoundingClientRect());return Math.max(...rs.map(x=>x.bottom))-Math.min(...rs.map(x=>x.top))};
+   while(m>0.55&&fit()>AR.height)m-=0.05;fit()});
+  r.style.top='566px';
+  const sl=document.getElementById('surahline');sl.style.top='1335px';sl.style.fontFamily='I,P';sl.style.fontSize='40px';sl.style.fontWeight='500';sl.style.direction='ltr';
+  document.querySelectorAll('.tr').forEach(d=>{d.style.left='90px';d.style.width='900px';d.style.top=EN.top+'px';d.style.height=EN.height+'px';d.style.color='rgb('+cfg.base.join(',')+')';
+   const sp=d.firstChild;let fs=50;d.style.fontSize=fs+'px';while(fs>30&&sp.getBoundingClientRect().height>EN.height){fs-=2;d.style.fontSize=fs+'px'}
+   window.TR_OVER.push(sp.getBoundingClientRect().height>EN.height)});
+  document.querySelectorAll('.v').forEach(d=>{const rs=Array.from(d.children).map(c=>c.getBoundingClientRect());const h=Math.max(...rs.map(x=>x.bottom))-Math.min(...rs.map(x=>x.top));window.TR_OVER.push(h>AR.height+60)});
+ }}
 function drawText(t){
  let shown=null;
  P.timeline.forEach((s,i)=>{const el=document.getElementById('v'+i);
@@ -358,6 +381,7 @@ function drawText(t){
   const outA=last?1-ease(clamp((t-(s.end+0.25))/0.45)):1-ease(clamp((t-(s.end-0.1))/0.12));
   const a=Math.min(inA,outA);
   el.style.opacity=a;el.style.transform='translateY('+((1-inA)*14)+'px)';
+  const trEl=document.getElementById('t'+i);if(trEl){trEl.style.opacity=a;trEl.style.transform='translateY('+((1-inA)*14)+'px)'}
   if(a>0.02)shown=s;
   const spans=el.children;
   s.words.forEach((w,k)=>{const sp=spans[k];
@@ -371,7 +395,7 @@ function drawText(t){
     const c0=mixc(CFG.base,CFG.base,0);const dim=lerp(CFG.dim,1,spoken);
     const c=mixc(c0,CFG.accent,act);sp.style.color='rgba('+c.join(',')+','+dim+')';sp.style.transform='scale('+(1+0.035*act)+')';
    }});});
- const r=document.getElementById('ref');r.innerHTML=shown?'<span dir="ltr" style="unicode-bidi:isolate">'+AD(shown.key)+'</span>':'';
+ const r=document.getElementById('ref');r.innerHTML=shown?'<span dir="ltr" style="unicode-bidi:isolate">'+(P.tr?shown.key:AD(shown.key))+'</span>':'';
  r.style.opacity=shown?ease(clamp(t/0.6)):0;
 }
 
@@ -511,6 +535,7 @@ for (const id of templates) {
   const isPlate = id === "plate";
   if (isPlate && !PLATE) fail("the plate template needs PLATE=<background video>");
   await page.evaluate((w) => window.setWorld(w), id);
+  if (TR && (await page.evaluate(() => window.TR_OVER)).some(Boolean)) fail(`${id}: the Arabic or English text does not fit the frame`);
   await page.evaluate((x) => window.setTime(x), process.env.STILL_T ? Number(process.env.STILL_T) : PRE + 10.4);
   if (!isPlate) await page.screenshot({ path: path.join(out, `${id}.png`) });
   if (process.env.STILL_ONLY) continue;
