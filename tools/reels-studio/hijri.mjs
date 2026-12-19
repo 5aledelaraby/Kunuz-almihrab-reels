@@ -29,8 +29,15 @@ const POOL = [
 export function hashtags({ n, date, h, isDua }) {
   const out = FIXED.map(tag);
   const pool = isDua ? ["أدعية", "دعاء_من_القرآن", "أدعية_قرآنية", "دعاء_بعد_الصلاة", ...POOL] : POOL;
-  // stride 11 spreads consecutive posts across the whole pool; the 4 picks of one post are always different
-for (let k = 0; k < 4; k++) out.push(tag(pool[((n * 4 + k) * 11) % pool.length]));
+  // a small seeded shuffle: every post gets its own 4 different tags from the pool, reproducible for the same n
+  let seed = (n + 1) * 2654435761 >>> 0;
+  const rnd = () => ((seed = (seed + 0x6d2b79f5) >>> 0), (Math.imul(seed ^ (seed >>> 15), 1 | seed) ^ (seed >>> 7)) >>> 0) / 4294967296;
+  const idx = pool.map((_, i) => i);
+  for (let k = 0; k < 4; k++) {
+    const j = k + Math.floor(rnd() * (idx.length - k));
+    [idx[k], idx[j]] = [idx[j], idx[k]];
+    out.push(tag(pool[idx[k]]));
+  }
   out.push(tag(`${h.day} ${h.monthName}`), tag(h.monthName));
   if (isDua) out.push("#دعاء");
   if (h.month === 9) out.push("#رمضان", "#رمضان_كريم");
