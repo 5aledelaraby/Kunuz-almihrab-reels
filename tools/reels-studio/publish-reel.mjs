@@ -89,6 +89,21 @@ function sh(cmd, args, env = {}) {
   return r;
 }
 
+// Audio integrity (added 2026-12-20 after the owner heard dropouts on Facebook): decode the audio and look for
+// stretches of digital silence inside the recitation and for samples at full scale. Returns { gaps, clipped }.
+function audioIntegrity(video) {
+  const sd = spawnSync("ffmpeg", ["-v", "info", "-nostats", "-i", video, "-vn", "-af", "silencedetect=n=-70dB:d=0.25", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 26 });
+  const starts = [...String(sd.stderr).matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1]));
+  const ends = [...String(sd.stderr).matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
+  // a gap counts only when speech exists both before and after it (the intro and the tail are silent on purpose)
+  const dur = Number(String(sd.stderr).match(/Duration: (\d+):(\d+):([\d.]+)/)?.slice(1).reduce((a, x) => a * 60 + Number(x), 0));
+  const gaps = starts.filter((st, i) => st > 1.0 && ends[i] !== undefined && ends[i] < dur - 0.2);
+  const raw = spawnSync("ffmpeg", ["-v", "error", "-i", video, "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"], { maxBuffer: 1 << 28 });
+  const pcm = new Int16Array(raw.stdout.buffer, raw.stdout.byteOffset, Math.floor(raw.stdout.byteLength / 2));
+  let clipped = 0;
+  for (let i = 0; i < pcm.length; i++) if (pcm[i] >= 32767 || pcm[i] <= -32768) clipped++;
+  return { gaps, clipped };
+}
 function gate(v) {
   const probe = v.ffprobe;
   const vs = probe.streams.find((s) => s.codec_type === "video");
@@ -166,6 +181,10 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   }
   const meas = JSON.parse(m.stdout);
   const checks = gate(meas);
+  const ai = audioIntegrity(video);
+  checks.push(["no digital silence inside the recitation", ai.gaps.length === 0]);
+  checks.push(["no clipped samples", ai.clipped === 0]);
+  if (ai.gaps.length) log("silence gaps start at (s):", ai.gaps.join(", "));
   for (const [name, ok] of checks) log(`gate ${ok ? "PASS" : "FAIL"}: ${name}`);
   if (checks.some(([, ok]) => !ok)) {
     const st = meas.ffprobe.streams.map((x) => `${x.codec_type}:${x.codec_name}/${x.pix_fmt ?? x.sample_rate}`);
