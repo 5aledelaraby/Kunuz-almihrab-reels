@@ -43,6 +43,13 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 - Al-Tafsir al-Muyassar (King Fahd Complex): re-use terms are **not verified**. Used at the owner's decision on 2026-12-19, read from AlQuran.cloud during the run and credited in the caption; to be cleared with the rights holder.
 - Languages: no Quran translation is used because translations have their own rights holders. If a licensed one is found, it can be added in `langs.mjs`.
 
+## EveryAyah reciters (2026-12-20)
+
+- `everyayah.com` is operated by Quran Foundation, so its per-ayah recordings are used as an extra reciter source. A reciter is written `ea:<folder>` in `config/reciters.json` (for example `ea:Minshawy_Murattal_128kbps`), with its Arabic name in `names`.
+- EveryAyah has no word timing, so these Reels show each ayah as a whole (the flower template spreads its petals evenly over the ayah). Each ayah file is downloaded for the run only, trimmed of silence at both ends and joined; nothing is stored in the repository.
+- An offline scan of 32 EveryAyah reciters (40 ayat each) found no digital silence inside any file. That does not explain the dropout heard on Facebook with Quran Foundation reciter 7, so no `ea:` reciter is enabled yet. Dispatch slot `x2` publishes one diagnostic Reel with nine of them (see `test_everyayah`); an `ea:` id goes into `enabled` only after it has played cleanly on a phone.
+- Caption: reciter name and «بيانات القرآن مقدّمة من Quran Foundation». Quran Foundation advised checking each recording's licence with its rights holder.
+
 ## Known limits
 
 - The Hijri date uses the Umm al-Qura calendar and can differ by a day from local moon sighting.

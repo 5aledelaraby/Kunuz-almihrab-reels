@@ -15,7 +15,7 @@ const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
 const STORY_SLOTS = ["am", "d2", "f2", "s4", "d3"]; // 5 Stories a day, mixed on purpose: 2 Quran, 2 duas, 1 selected passage, spread over the day
 const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1", "f2", "f3"];
-if ((!SLOTS.includes(slot) && slot !== "x1") || !outArg || !stateArg) {
+if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2") || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
 }
@@ -29,7 +29,8 @@ const log = (...a) => console.log(`[reels ${key}]`, ...a);
 // ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
 const TEMPLATES = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
 const TEST_RECITER = {}; // slot -> reciter id, for A/B tests only (empty in normal use)
-const RECITERS = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8")).enabled;
+const RECITER_CONFIG = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8"));
+const RECITERS = RECITER_CONFIG.enabled;
 if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
   console.error("config/reciters.json has no enabled reciters; nothing to publish");
   process.exit(1);
@@ -41,7 +42,7 @@ if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
 
 // Well-known passages (whole ayat, Tanzil text; surah, from, to). Slots e1..e10 use these. Too long, or timing trouble: next one.
 
-const IS_TEST = slot === "x1"; // diagnostic audio Reel, see audio-test.mjs
+const IS_TEST = slot === "x1" || slot === "x2"; // diagnostic audio Reels (x1: Quran Foundation reciters, x2: EveryAyah reciters), see audio-test.mjs
 const IS_DUA = slot.startsWith("d");
 const IS_FLOWER = slot.startsWith("f");
 const PASSAGES = IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
@@ -60,6 +61,7 @@ const NAMES = {
   2: "الشيخ عبد الباسط عبد الصمد",
   97: "الشيخ ياسر الدوسري",
   161: "الشيخ خليفة الطنيجي",
+  ...(RECITER_CONFIG.names ?? {}), // EveryAyah reciters ("ea:<folder>") are named in config/reciters.json
 };
 
 // ---- state / duplicate prevention ----
@@ -138,7 +140,7 @@ function gate(v) {
 // ---- plan, render, gate; on a timing or gate failure move on to the next passage (at most 6 tries) ----
 let result = null;
 if (IS_TEST) {
-  const r = sh("node", [path.join(repo, "tools/reels-studio/audio-test.mjs"), path.join(out, "audiotest"), process.env.TEST_RECITERS ?? ""].filter((x, i) => i < 2 || x));
+  const r = sh("node", [path.join(repo, "tools/reels-studio/audio-test.mjs"), path.join(out, "audiotest"), process.env.TEST_RECITERS ?? (slot === "x2" ? (RECITER_CONFIG.test_everyayah ?? []).map((f) => "ea:" + f).join(",") : "")].filter((x, i) => i < 2 || x));
   if (r.status !== 0) {
     console.error("audio test render failed:", String(r.stderr || r.stdout).slice(-600));
     process.exit(1);
@@ -160,6 +162,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     // passage is short enough (timings from Quran.com), and keep the rotation's choice if none can be measured.
     for (let k = 0; k < RECITERS.length; k++) {
       const cand = RECITERS[(n * 3 + 1 + attempt + k) % RECITERS.length];
+      if (String(cand).startsWith("ea:")) { reciter = cand; break; } // EveryAyah: no timings to measure here; the duration gate decides
       try {
         const j = await (await fetch(`https://api.quran.com/api/v4/chapter_recitations/${cand}/${surah}`)).json();
         const v = j.audio_file.timestamps.filter((t) => {
@@ -221,7 +224,7 @@ const surahAr = surahs.find((x) => x.number === result.surah)?.nameArabic ?? "";
 const range =
   result.from === result.to ? `الآية ${AD(result.from)}` : `الآيات ${AD(result.from)}–${AD(result.to)}`;
 const caption = IS_TEST
-  ? "اختبار صوت داخلي: ٩ قرّاء بالترتيب. سيُحذف بعد الفحص.\nبيانات القرآن مقدّمة من Quran Foundation"
+  ? "اختبار صوت داخلي: قرّاء بالترتيب. سيُحذف بعد الفحص.\nبيانات القرآن مقدّمة من Quran Foundation"
   : [
   ...(IS_DUA ? ["دعاء من القرآن الكريم"] : []),
   ...(IS_FLOWER ? ["كم صفة من هذه الصفات تجدها في نفسك؟ 🤍"] : []),

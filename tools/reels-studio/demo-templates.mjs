@@ -36,7 +36,7 @@ const fail = (msg) => {
 const surah = Number(process.env.SURAH ?? 112);
 const FROM = Number(process.env.FROM ?? 1);
 const TO = Number(process.env.TO ?? 999);
-const RECITER = Number(process.env.RECITER ?? 7);
+const RECITER = process.env.RECITER?.startsWith("ea:") ? process.env.RECITER : Number(process.env.RECITER ?? 7);
 const RECITERS_AR = {
   7: "الشيخ مشاري راشد العفاسي",
   3: "الشيخ عبد الرحمن السديس",
@@ -49,7 +49,7 @@ const RECITERS_AR = {
   97: "الشيخ ياسر الدوسري",
   161: "الشيخ خليفة الطنيجي",
 };
-if (!RECITERS_AR[RECITER]) throw new Error("unknown reciter " + RECITER);
+if (!RECITERS_AR[RECITER] && !String(RECITER).startsWith("ea:")) throw new Error("unknown reciter " + RECITER);
 const AD = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 const surahAr = JSON.parse(readFileSync(path.join(repo, "data/surah-names.json"), "utf8")).find(
   (x) => x.number === surah,
@@ -74,16 +74,45 @@ const rangeLabel =
     ? `الآية ${AD(verses[0].ayah)}`
     : `الآيات ${AD(verses[0].ayah)}–${AD(verses[verses.length - 1].ayah)}`;
 
-// 2. word timing + chapter audio from Quran Foundation (reciter 7, al-Afasy murattal)
-const meta = JSON.parse(
-  execFileSync("curl", [
-    "-sf",
-    `https://api.quran.com/api/v4/chapter_recitations/${RECITER}/${surah}?segments=true`,
-  ]).toString(),
-);
-const stamps = meta.audio_file.timestamps;
-const audioFile = path.join(work, `${RECITER}-${surah}.mp3`);
-if (!existsSync(audioFile)) execFileSync("curl", ["-sf", "-o", audioFile, meta.audio_file.audio_url]);
+// 2. audio + timing. Quran Foundation reciters (numeric id): one chapter file with word timing. EveryAyah reciters ("ea:<folder>"):
+// one file per ayah, joined in order; the timing is each ayah's own start and end (no per-word timing exists for them).
+const EA = String(RECITER).startsWith("ea:");
+let stamps;
+let audioFile;
+if (EA) {
+  const sub = String(RECITER).slice(3);
+  const tag = sub.replace(/\W/g, "_");
+  const wavs = [];
+  stamps = [];
+  let t = 0;
+  for (const v of verses) {
+    const f = path.join(work, `ea-${tag}-${surah}-${v.ayah}.mp3`);
+    const url = `https://everyayah.com/data/${sub}/${String(v.surah).padStart(3, "0")}${String(v.ayah).padStart(3, "0")}.mp3`;
+    if (!existsSync(f)) execFileSync("curl", ["-sf", "-A", "kunuz-reels/1.0", "-o", f, url]);
+    const wav = f.replace(/\.mp3$/, ".wav");
+    // trim the silence at both ends of each ayah file, keeping a little, so the joined recitation flows
+    execFileSync("ffmpeg", ["-y", "-v", "error", "-i", f, "-ac", "2", "-ar", "48000", "-af",
+      "silenceremove=start_periods=1:start_threshold=-55dB:start_silence=0.08,areverse,silenceremove=start_periods=1:start_threshold=-55dB:start_silence=0.12,areverse", wav]);
+    const d = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav]).toString());
+    wavs.push(wav);
+    stamps.push({ verse_key: v.key, timestamp_from: Math.round(t * 1000), timestamp_to: Math.round((t + d) * 1000), segments: [] });
+    t += d;
+  }
+  const listFile = path.join(work, `ea-${tag}-list.txt`);
+  writeFileSync(listFile, wavs.map((w) => `file '${w}'`).join("\n"));
+  audioFile = path.join(work, `ea-${tag}-${surah}-${FROM}-${TO}.wav`);
+  execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", listFile, "-c", "copy", audioFile]);
+} else {
+  const meta = JSON.parse(
+    execFileSync("curl", [
+      "-sf",
+      `https://api.quran.com/api/v4/chapter_recitations/${RECITER}/${surah}?segments=true`,
+    ]).toString(),
+  );
+  stamps = meta.audio_file.timestamps;
+  audioFile = path.join(work, `${RECITER}-${surah}.mp3`);
+  if (!existsSync(audioFile)) execFileSync("curl", ["-sf", "-o", audioFile, meta.audio_file.audio_url]);
+}
 const firstStamp = stamps.find((x) => x.verse_key === verses[0].key);
 if (!firstStamp) fail("no timing for the first ayah");
 // word timing is used when the provider's segments match the text word for word; otherwise the ayah's own start and end
@@ -91,7 +120,7 @@ if (!firstStamp) fail("no timing for the first ayah");
 const wordsOk = (st, words) =>
   !!st && st.segments.length === words.length && st.segments.every(([i, from, to], k) => i === k + 1 && to > from);
 const firstWords = verses[0].textUthmani.split(/\s+/).filter(Boolean);
-const T0 = (wordsOk(firstStamp, firstWords) ? firstStamp.segments[0][1] : firstStamp.timestamp_from) - 50; // ms: 50 ms before the first word (or ayah)
+const T0 = Math.max(0, (wordsOk(firstStamp, firstWords) ? firstStamp.segments[0][1] : firstStamp.timestamp_from) - 50); // ms: 50 ms before the first word (or ayah)
 const timeline = verses.map((v) => {
   const words = v.textUthmani.split(/\s+/).filter(Boolean); // stray spaces in the dataset are ignored; letters and marks are never touched
   const st = stamps.find((s) => s.verse_key === v.key);
