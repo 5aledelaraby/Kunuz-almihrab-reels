@@ -14,6 +14,9 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 | `p2` | Picture post: facts about a surah | same |
 | `p4` | Picture post: an ayah and its al-Muyassar explanation | same |
 | `i1 i2 i3` | The same kinds in 8 other languages (Quran text stays Arabic); each slot once a week | same, texts in `tools/posts/langs.mjs` |
+| `q1` `q2` `q3` `q4` | Interactive picture posts: complete the ayah (last words hidden) / which surah is this ayah from / tajweed of the day (find the rule in the ayah) / how many ayat does a surah have | same, `tools/posts/quiz.mjs` |
+| `q5` | Reciter question (three of the enabled reciters: which one do you listen to?); every second day | same |
+| `r1` `r2` | The answers, in the evening: r1 answers q1, q2 and q4, r2 shows the tajweed answer with the letters of the rule coloured | same |
 | `t1 t2` / `t3 t4` | Text posts pointing to a section of the site, in Arabic / in another language (once a week each) | same |
 
 Five of the Reels (`am d2 e6 s4 d5`) are also published as Page video Stories. Every post carries the Hijri date, the fixed hashtags `#كنوز_المحراب` (and `#KunuzAlMihrab` in other languages) and a rotating set of others (`tools/reels-studio/hijri.mjs`, `tools/posts/langs.mjs`).
@@ -74,3 +77,13 @@ Dispatch-only, never scheduled: y1 Fussilat 41:30-31 (Alafasy), y2 Al-Kahf 18:46
 ## Tree Reels z1, z2 (2026-12-20)
 
 Dispatch-only try-outs of the flower idea as a growing tree (`tree` template in `demo-templates.mjs`): a branch grows for each phrase of the passage, with a cluster of leaves and the phrase at its tip. Same passages, phrases and checks as the flower Reels (every word shown is a word of the ayah). Not scheduled until the owner has seen them.
+
+## Interactive posts q1..q5, r1, r2 (2026-12-20)
+
+Everything is computed from the day number, so a question and its answer always match (the answers come in the evening: `r1` after `q1 q2 q4`, `r2` after `q3`).
+- Quran text is the Tanzil file, verbatim. The only change on a card is the hidden last words in `q1` and colour on letters in `r2`.
+- Surah names come from `data/surah-names.json`; the ayah counts are counted from the Tanzil file. Only surahs named in that file are used (64 of 114).
+- Tajweed (`q3`, `r2`): the Quran Foundation endpoint `verses/uthmani_tajweed` is read during the run (not stored) and only tells which letters carry which rule. The Tanzil text and the markup are compared character by character and the ayah is skipped when they differ, so the drawn text is never the markup's text. The rule names (`TAJWEED_RULES` in `quiz.mjs`) are names only: no definition or explanation is written. The caption carries the Quran Foundation credit line. **The rule names and the choice of the QF classes should be reviewed by a scholar before relying on them.**
+- `q5` uses the Arabic reciter names of `config/reciters.json`.
+- Nothing is read from the comments, and the posts never tell people to comment, vote, tag or share: Meta demotes such "engagement bait" (and, when it is repeated, the whole Page). The posts only ask a question; the evening post gives the answers.
+- Change the schedule in the table in `.github/workflows/reels.yml` (`q1:4:27` = name, first hour UTC, index). Remove a slot from the table to stop it.

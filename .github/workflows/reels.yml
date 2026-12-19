@@ -8,6 +8,8 @@ name: Reels
 # two selected Quran passages (e1, e2), two English Reels (g1, g2: English reading and English text), three "flower" Reels (f1..f3: petals open with words of the passage). Each slot has a three-hour window and one start hour inside it is chosen
 # per day (so times change daily). The job wakes up every hour and runs the slots whose chosen hour it is.
 # Five picture posts a day (p1..p5): Prophet-story passages (Quran text) and surah facts, posted with the same log.
+# Interactive picture posts (q1..q5, r1, r2, tools/posts/quiz.mjs): complete the ayah, which surah, tajweed of the day, how many ayat,
+# a reciter question (every second day) and, in the evening, the answers (r1 for q1/q2/q4, r2 for q3). Everything comes from the Tanzil file and the Quran Foundation API.
 # Three more picture posts a day in other languages (i1..i3), and four text posts (t1..t4) that point to a section of the site: same kinds, Arabic Quran text, frames and hashtags in
 # the language of the post (English, Malay, Indonesian, Turkish, French, Spanish, Urdu, Persian), no translation of the Quran.
 # Repository secret: FB_PAGE_TOKEN (the Page's access token; never printed). The Page id is read from the token.
@@ -22,7 +24,7 @@ on:
       slot:
         description: "which of the five daily slots (changes which passage, reciter and template come up)"
         type: choice
-        options: [am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, g1, g2, x1, x2, y1, y2, y3, z1, z2, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4]
+        options: [am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, g1, g2, x1, x2, y1, y2, y3, z1, z2, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4, q1, q2, q3, q4, q5, r1, r2]
         default: am
       mode:
         description: "dry = render and check only; publish = post publicly on the Page"
@@ -58,12 +60,14 @@ jobs:
           fi
           hour=$(date -u +%-H)
           # name start-hour window index; the chosen hour of a slot is start + (day + index) % 3
-          table="am:3:0 s2:7:1 s3:10:2 s4:14:3 pm:18:4 d1:4:5 d2:11:6 d3:16:7 e1:2:8 e2:6:9 f1:9:10 f2:13:11 f3:17:24 g1:12:25 g2:19:26 p1:1:12 p2:6:13 p3:9:14 p4:13:15 p5:21:16 i1:3:17 i2:12:18 i3:19:19 t1:5:20 t2:8:21 t3:15:22 t4:20:23"
+          table="am:3:0 s2:7:1 s3:10:2 s4:14:3 pm:18:4 d1:4:5 d2:11:6 d3:16:7 e1:2:8 e2:6:9 f1:9:10 f2:13:11 f3:17:24 g1:12:25 g2:19:26 p1:1:12 p2:6:13 p3:9:14 p4:13:15 p5:21:16 i1:3:17 i2:12:18 i3:19:19 t1:5:20 t2:8:21 t3:15:22 t4:20:23 q1:4:27 q2:7:28 q3:10:29 q4:13:30 q5:16:31 r1:19:32 r2:20:33"
           slots=""
           for row in $table; do
             IFS=: read -r name start idx <<< "$row"
             # the posts in other languages (i1 i2 i3 t3 t4) come once a week each, on different days
             case "$name" in i1|i2|i3|t3|t4) [ $(( (day + idx) % 7 )) -eq 0 ] || continue ;; esac
+            # the reciter vote (q5) comes every second day
+            case "$name" in q5) [ $(( (day + idx) % 2 )) -eq 0 ] || continue ;; esac
             chosen=$(( start + (day + idx) % 3 ))
             # the next hour too: a delayed schedule still catches up, and a slot already posted today is skipped by the script
             if [ "$hour" = "$chosen" ] || [ "$hour" = "$(( chosen + 1 ))" ]; then slots="$slots $name"; fi
@@ -106,7 +110,7 @@ jobs:
           fail=0
           for s in ${{ steps.plan.outputs.slots }}; do
             case "$s" in
-              p*|i*|t*) node tools/posts/publish-post.mjs "$s" "out/$s" state/reels-log.json || fail=1 ;;
+              p*|i*|t*|q*|r*) node tools/posts/publish-post.mjs "$s" "out/$s" state/reels-log.json || fail=1 ;;
               *) node tools/reels-studio/publish-reel.mjs "$s" "out/$s" state/reels-log.json || fail=1 ;;
             esac
           done

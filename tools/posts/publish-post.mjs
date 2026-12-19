@@ -11,11 +11,12 @@ import { createRequire } from "node:module";
 import { hijriOf, hashtags } from "../reels-studio/hijri.mjs";
 import { LANGS, intlHashtags } from "./langs.mjs";
 import { PROPHETS, TAFSIR_AYAT } from "../shared/content.mjs";
+import { buildQuiz } from "./quiz.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const require = createRequire(path.join(repo, "package.json"));
 const [slot, out, stateFile] = process.argv.slice(2);
-const SLOTS = ["p1", "p2", "p3", "p4", "p5", "i1", "i2", "i3", "t1", "t2", "t3", "t4"];
+const SLOTS = ["p1", "p2", "p3", "p4", "p5", "i1", "i2", "i3", "t1", "t2", "t3", "t4", "q1", "q2", "q3", "q4", "q5", "r1", "r2"];
 if (!SLOTS.includes(slot) || !out || !stateFile) {
   console.error("usage: publish-post.mjs <p1..p5> <outDir> <stateFile>");
   process.exit(2);
@@ -32,7 +33,8 @@ if (state.reels.some((r) => r.key === key && r.status === "published")) {
   process.exit(0);
 }
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
-const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
+// 12 is the number of the first (p/i/t) slots: the interactive posts added after them must not change the rotation of those
+const n = dayNo * 12 + SLOTS.indexOf(slot);
 // i1..i5: the same kinds in another language (a different one each post); the Quran text stays Arabic
 const LG = slot.startsWith("i") || ["t3", "t4"].includes(slot) ? LANGS[(dayNo * 5 + SLOTS.indexOf(slot)) % LANGS.length] : null;
 const dateObj = new Date(date + "T12:00:00Z");
@@ -41,13 +43,25 @@ const hijri = hijriOf(dateObj);
 // Passages about the Prophets: the question is only a hook, the answer is the verse itself (Tanzil text, verbatim).
 
 
-const kind = ["p1", "p3", "p5", "i1", "i3"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : slot.startsWith("t") ? "link" : "surah";
+const QUIZ = ["q1", "q2", "q3", "q4", "q5", "r1", "r2"].includes(slot); // interactive posts: tools/posts/quiz.mjs
+const kind = QUIZ ? "quiz" : ["p1", "p3", "p5", "i1", "i3"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : slot.startsWith("t") ? "link" : "surah";
 const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
 
 let card; // {title, hook, body, foot}
 let caption;
 let surahNo;
-if (kind === "prophet") {
+if (kind === "quiz") {
+  const cfg = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8"));
+  const q = await buildQuiz(slot, {
+    repo,
+    dayNo,
+    tag: hashtags({ n: dayNo, date: dateObj, h: hijri, isDua: false }),
+    reciters: cfg.enabled.map((id) => cfg.names?.[id]).filter(Boolean),
+  });
+  card = q.card;
+  caption = q.caption;
+  surahNo = q.surahNo;
+} else if (kind === "prophet") {
   const k = Math.floor(n / SLOTS.length) * 3 + ["p1", "p3", "p5", "i1", "i3"].indexOf(slot);
   const [name, salam, hook, s, from, to] = PROPHETS[k % PROPHETS.length];
   const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
@@ -196,7 +210,7 @@ const THEMES = [
 ];
 const TH = THEMES[(n + dayNo) % THEMES.length];
 const long = card.body.length > 160;
-const bodyPx = card.tafsir ? (card.body.length > 120 ? 46 : 56) : kind === "surah" ? 64 : long ? 54 : card.body.length > 70 ? 66 : 80;
+const bodyPx = card.px ? card.px : card.tafsir ? (card.body.length > 120 ? 46 : 56) : kind === "surah" ? 64 : long ? 54 : card.body.length > 70 ? 66 : 80;
 const html = `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
 @font-face{font-family:P;font-weight:400 700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-500-normal.woff2")})}
@@ -205,13 +219,14 @@ html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidde
 .bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,${TH[0]} 0,${TH[1]} 55%,${TH[2]} 100%)}
 .top{position:absolute;top:90px;width:1080px;text-align:center;color:${TH[4]};font-weight:700;font-size:54px}
 .hook{position:absolute;top:210px;width:900px;left:90px;text-align:center;color:#F6F2E9;font-size:44px;line-height:1.6}
-.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;direction:${kind === "surah" ? (LG?.dir ?? "rtl") : "rtl"};font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" ? "P" : "Q"}}
-.taf{position:absolute;left:90px;width:900px;top:800px;text-align:center;color:#E8EEE9;font-size:38px;line-height:1.8}
+.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;direction:${kind === "surah" ? (LG?.dir ?? "rtl") : "rtl"};font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" || card.px ? "P" : "Q"}}
+.taf{position:absolute;left:90px;width:900px;top:800px;text-align:center;color:#E8EEE9;font-size:38px;line-height:1.8;white-space:pre-line}
+.tj{color:#FFD166;text-shadow:0 0 18px rgba(255,209,102,.55)}
 .foot{position:absolute;top:1030px;width:1080px;text-align:center;color:${TH[4]};font-size:40px}
 .band{position:absolute;left:0;top:1190px;width:1080px;height:160px;background:${TH[3]};text-align:center;color:#fff}
 .band .n{font-weight:700;font-size:62px;margin-top:20px}.band .u{font-size:30px;opacity:.92;direction:ltr}
 </style><div class="bg"></div><div class="top">${esc(card.title)}</div><div class="hook">${esc(card.hook)}</div>
-<div class="body">${esc(card.body)}</div>${card.tafsir ? `<div class="taf">${esc(card.tafsir)}</div>` : ""}<div class="foot">${esc(card.foot)}</div>
+<div class="body"><div>${card.bodyHtml ?? esc(card.body)}</div></div>${card.tafsir ? `<div class="taf">${esc(card.tafsir)}</div>` : ""}<div class="foot">${esc(card.foot)}</div>
 <div class="band"><div class="n">كنوز المحراب</div><div class="u">kunuzalmihrab.com</div></div>`;
 writeFileSync(path.join(out, "card.html"), html);
 const { chromium } = require("playwright");

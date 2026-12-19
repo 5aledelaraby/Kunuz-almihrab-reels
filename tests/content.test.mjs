@@ -5,6 +5,7 @@ import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, PROPHETS, TAFSIR_AYAT } from "../tools/shared/content.mjs";
 import { LANGS, intlHashtags } from "../tools/posts/langs.mjs";
 import { hijriOf, hashtags } from "../tools/reels-studio/hijri.mjs";
+import { buildQuiz, markTajweed, loadData } from "../tools/posts/quiz.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const tanzil = new Set(
@@ -125,4 +126,33 @@ test("every enabled EveryAyah reciter has an Arabic name and each weight points 
     assert.ok(typeof c.names?.[id] === "string" && /[\u0600-\u06FF]/.test(c.names[id]), `no Arabic name for ${id}`);
   }
   for (const id of Object.keys(c.weights ?? {})) assert.ok(c.enabled.includes(id), `weight for a reciter that is not enabled: ${id}`);
+});
+
+test("interactive posts: questions and answers match, nothing undefined, Quran text untouched", async () => {
+  const D = loadData(root);
+  const base = Math.floor(Date.parse("2026-12-20T00:00:00Z") / 86_400_000);
+  for (let d = 0; d < 40; d++) {
+    const out = {};
+    for (const slot of ["q1", "q2", "q4", "q5", "r1"]) {
+      out[slot] = await buildQuiz(slot, { repo: root, dayNo: base + d, tag: "#x", reciters: ["أ", "ب", "ج", "د"] });
+      assert.ok(!/undefined|NaN/.test(JSON.stringify(out[slot])), `${slot} day ${d}`);
+    }
+    // the question's answer is in the answers post
+    assert.ok(out.r1.card.body.includes(out.q1.surahNo ? D.name(out.q1.surahNo) : "?"), `q1 answer day ${d}`);
+    assert.ok(out.r1.card.body.includes(`سورة ${D.name(out.q2.surahNo)} (`), `q2 answer day ${d}`);
+    assert.ok(out.r1.card.body.includes(`سورة ${D.name(out.q4.surahNo)}:`), `q4 answer day ${d}`);
+    // q1: the shown words are the beginning of the real ayah
+    const shown = out.q1.card.body.replace(/ ……$/, "");
+    assert.ok([...D.byKey.values()].some((x) => x.s === out.q1.surahNo && x.text.startsWith(shown)), `q1 text day ${d}`);
+  }
+});
+
+test("tajweed colouring only adds tags: the text of the ayah stays the Tanzil text", () => {
+  const text = "لَقَدْ خَلَقْنَا ٱلْإِنسَٰنَ فِىٓ أَحْسَنِ تَقْوِيمٍ";
+  const markup = 'لَقَ<tajweed class=qalaqah>دْ</tajweed> خَلَ<tajweed class=qalaqah>قْ</tajweed>نَا <tajweed class=ham_wasl>ٱ</tajweed>لْإِ<tajweed class=ikhafa>نس</tajweed>َ<tajweed class=madda_normal>ـٰ</tajweed>نَ ف<tajweed class=madda_obligatory>ِىٓ</tajweed> أَحْسَنِ تَ<tajweed class=qalaqah>قْ</tajweed>و<tajweed class=madda_permissible>ِي</tajweed>مٍ <span class=end>٤</span>';
+  const html = markTajweed(text, markup, "qalaqah");
+  assert.ok(html && html.includes('<span class="tj">'));
+  assert.equal(html.replace(/<[^>]+>/g, ""), text);
+  assert.equal(markTajweed(text, markup, "iqlab"), null, "a rule that is not in the ayah gives no colouring");
+  assert.equal(markTajweed(text + " زيادة", markup, "qalaqah"), null, "texts that differ are refused");
 });
