@@ -4,8 +4,8 @@ name: Reels
 #   Scheduled: only when the repository variable REELS_MODE is exactly "publish". Set it to anything else to pause.
 #   Manual (Actions > Reels > Run workflow): choose slot and mode. "dry" renders and checks but posts nothing and
 #   keeps the finished video as an artifact for one day; "publish" posts it publicly.
-# Twelve Reels a day: five Quran (am, s2, s3, s4, pm), three duas that are Quran verses (d1..d3),
-# four selected Quran passages (e1..e4). Each slot has a three-hour window and one start hour inside it is chosen
+# Thirteen Reels a day: five Quran (am, s2, s3, s4, pm), three duas that are Quran verses (d1..d3),
+# two selected Quran passages (e1, e2), three "flower" Reels (f1..f3: petals open with words of the passage). Each slot has a three-hour window and one start hour inside it is chosen
 # per day (so times change daily). The job wakes up every hour and runs the slots whose chosen hour it is.
 # Five picture posts a day (p1..p5): Prophet-story passages (Quran text) and surah facts, posted with the same log.
 # Three more picture posts a day in other languages (i1..i3), and four text posts (t1..t4) that point to a section of the site: same kinds, Arabic Quran text, frames and hashtags in
@@ -22,7 +22,7 @@ on:
       slot:
         description: "which of the five daily slots (changes which passage, reciter and template come up)"
         type: choice
-        options: [am, s2, s3, s4, pm, d1, d2, d3, e1, e2, e3, e4, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4]
+        options: [am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4]
         default: am
       mode:
         description: "dry = render and check only; publish = post publicly on the Page"
@@ -58,7 +58,7 @@ jobs:
           fi
           hour=$(date -u +%-H)
           # name start-hour window index; the chosen hour of a slot is start + (day + index) % 3
-          table="am:3:0 s2:7:1 s3:10:2 s4:14:3 pm:18:4 d1:4:5 d2:11:6 d3:16:7 e1:2:8 e2:6:9 e3:9:10 e4:13:11 p1:1:12 p2:6:13 p3:9:14 p4:13:15 p5:21:16 i1:3:17 i2:12:18 i3:19:19 t1:5:20 t2:8:21 t3:15:22 t4:20:23"
+          table="am:3:0 s2:7:1 s3:10:2 s4:14:3 pm:18:4 d1:4:5 d2:11:6 d3:16:7 e1:2:8 e2:6:9 f1:9:10 f2:13:11 f3:17:24 p1:1:12 p2:6:13 p3:9:14 p4:13:15 p5:21:16 i1:3:17 i2:12:18 i3:19:19 t1:5:20 t2:8:21 t3:15:22 t4:20:23"
           slots=""
           for row in $table; do
             IFS=: read -r name start idx <<< "$row"

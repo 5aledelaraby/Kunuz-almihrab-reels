@@ -8,13 +8,13 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "node:fs";
 import path from "node:path";
-import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES } from "../shared/content.mjs";
+import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES } from "../shared/content.mjs";
 import { hijriOf, hijriLabel, hashtags } from "./hijri.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
-const STORY_SLOTS = ["am", "d2", "e3", "s4", "d3"]; // 5 Stories a day, mixed on purpose: 2 Quran, 2 duas, 1 selected passage, spread over the day
-const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "e3", "e4"];
+const STORY_SLOTS = ["am", "d2", "f2", "s4", "d3"]; // 5 Stories a day, mixed on purpose: 2 Quran, 2 duas, 1 selected passage, spread over the day
+const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1", "f2", "f3"];
 if (!SLOTS.includes(slot) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
@@ -41,7 +41,8 @@ if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
 // Well-known passages (whole ayat, Tanzil text; surah, from, to). Slots e1..e10 use these. Too long, or timing trouble: next one.
 
 const IS_DUA = slot.startsWith("d");
-const PASSAGES = IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
+const IS_FLOWER = slot.startsWith("f");
+const PASSAGES = IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
 const dateObj = new Date(date + "T12:00:00Z");
@@ -121,8 +122,24 @@ function gate(v) {
 let result = null;
 for (let attempt = 0; attempt < 6 && !result; attempt++) {
   const [surah, from, to] = PASSAGES[(n + attempt) % PASSAGES.length];
-  const reciter = RECITERS[(n * 3 + 1 + attempt) % RECITERS.length];
-  const template = TEMPLATES[(n * 3 + 2 + attempt) % TEMPLATES.length];
+  let reciter = RECITERS[(n * 3 + 1 + attempt) % RECITERS.length];
+  if (IS_FLOWER) {
+    // A flower Reel must stay under the 90 s limit: take the first reciter in the rotation whose recitation of the
+    // passage is short enough (timings from Quran.com), and keep the rotation's choice if none can be measured.
+    for (let k = 0; k < RECITERS.length; k++) {
+      const cand = RECITERS[(n * 3 + 1 + attempt + k) % RECITERS.length];
+      try {
+        const j = await (await fetch(`https://api.quran.com/api/v4/chapter_recitations/${cand}/${surah}`)).json();
+        const v = j.audio_file.timestamps.filter((t) => {
+          const a = Number(t.verse_key.split(":")[1]);
+          return a >= from && a <= to;
+        });
+        if ((v.at(-1).timestamp_to - v[0].timestamp_from) / 1000 <= 80) { reciter = cand; break; }
+      } catch { break; }
+    }
+  }
+  const fp = IS_FLOWER ? FLOWER_PASSAGES[(n + attempt) % FLOWER_PASSAGES.length] : null;
+  const template = IS_FLOWER ? "flower" : TEMPLATES[(n * 3 + 2 + attempt) % TEMPLATES.length];
   const dir = path.join(out, `try${attempt}`);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
@@ -133,6 +150,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     TO: String(to),
     RECITER: String(reciter),
     HIJRI_LABEL: hijriLabel(hijri),
+    FLOWER_JSON: fp ? JSON.stringify({ title: fp.title, petals: fp.petals.map(([key, phrase]) => ({ key, phrase })) }) : "",
   });
   if (r.status !== 0) {
     log("render failed:", String(r.stderr || r.stdout).slice(-600));
@@ -166,6 +184,7 @@ const range =
   result.from === result.to ? `الآية ${AD(result.from)}` : `الآيات ${AD(result.from)}–${AD(result.to)}`;
 const caption = [
   ...(IS_DUA ? ["دعاء من القرآن الكريم"] : []),
+  ...(IS_FLOWER ? ["كم صفة من هذه الصفات تجدها في نفسك؟ 🤍"] : []),
   ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
   `سورة ${surahAr} · ${range}`,
   `القارئ: ${NAMES[result.reciter]}`,

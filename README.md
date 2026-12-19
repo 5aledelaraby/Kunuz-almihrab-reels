@@ -7,8 +7,9 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 | Slots | What | Script |
 |---|---|---|
 | `am s2 s3 s4 pm` | Quran Reels (reciter, template and passage rotate) | `tools/reels-studio/publish-reel.mjs` |
-| `d1..d5` | Reels of duas that are Quran verses | same |
-| `e1..e10` | Reels of selected well-known passages | same |
+| `d1..d3` | Reels of duas that are Quran verses | same |
+| `e1 e2` | Reels of selected well-known passages | same |
+| `f1..f3` | "Flower" Reels: the title in the centre, a petal opens with each phrase of the passage as it is recited. Petal text is always the ayah's own words (never an explanation); list in `FLOWER_PASSAGES` in `tools/shared/content.mjs`, checked by the tests. The reciter is picked so the Reel stays under 80 s | same |
 | `p1 p3 p5` | Picture posts: a Quran passage about a Prophet | `tools/posts/publish-post.mjs` |
 | `p2` | Picture post: facts about a surah | same |
 | `p4` | Picture post: an ayah and its al-Muyassar explanation | same |

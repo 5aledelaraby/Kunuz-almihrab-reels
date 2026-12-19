@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, PROPHETS, TAFSIR_AYAT } from "../tools/shared/content.mjs";
+import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, PROPHETS, TAFSIR_AYAT } from "../tools/shared/content.mjs";
 import { LANGS, intlHashtags } from "../tools/posts/langs.mjs";
 import { hijriOf, hashtags } from "../tools/reels-studio/hijri.mjs";
 
@@ -16,6 +16,7 @@ const all = [
   ...QURAN_PASSAGES.map((p) => ["quran", ...p]),
   ...DUA_PASSAGES.map((p) => ["dua", ...p]),
   ...SELECTED_PASSAGES.map((p) => ["selected", ...p]),
+  ...FLOWER_PASSAGES.map((f) => ["flower", f.surah, f.from, f.to]),
   ...PROPHETS.map((p) => ["prophet", p[3], p[4], p[5]]),
   ...TAFSIR_AYAT.map(([s, a]) => ["tafsir", s, a, a]),
 ];
@@ -28,7 +29,7 @@ test("every listed ayah exists in the Tanzil file", () => {
 });
 
 test("posts with an Arabic surah name in the frame have that name on file", () => {
-  for (const [kind, s] of all) if (["prophet", "tafsir", "quran", "dua", "selected"].includes(kind)) assert.ok(names.has(s), `${kind}: no Arabic name for surah ${s}`);
+  for (const [kind, s] of all) if (["prophet", "tafsir", "quran", "dua", "selected", "flower"].includes(kind)) assert.ok(names.has(s), `${kind}: no Arabic name for surah ${s}`);
 });
 
 test("no passage is listed twice inside one list", () => {
@@ -91,4 +92,24 @@ test("workflow slots, scripts and table agree", () => {
 test("the reciter list is not empty and has no duplicates", () => {
   const r = JSON.parse(readFileSync(path.join(root, "config/reciters.json"), "utf8")).enabled;
   assert.ok(r.length >= 3 && new Set(r).size === r.length);
+});
+
+test("every flower petal phrase is a run of words of its own ayah", () => {
+  const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
+  const norm = (w) => bare(w).replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي");
+  const text = new Map(
+    readFileSync(path.join(root, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
+      .split("\n").filter((l) => l && !l.startsWith("#")).map((l) => { const [s, a, ...t] = l.split("|"); return [`${s}:${a}`, t.join("|")]; }),
+  );
+  for (const f of FLOWER_PASSAGES) {
+    assert.ok(f.petals.length >= 3 && f.petals.length <= 8, `${f.surah}:${f.from} has ${f.petals.length} petals`);
+    for (const [key, phrase] of f.petals) {
+      const [s, a] = key.split(":").map(Number);
+      assert.ok(s === f.surah && a >= f.from && a <= f.to, `${key} is outside the passage`);
+      const words = text.get(key).split(/\s+/).map(norm);
+      const want = phrase.split(/\s+/).map(norm);
+      const ok = words.some((_, i) => want.every((w, j) => words[i + j] === w || (j === 0 && words[i + j] === "و" + w)));
+      assert.ok(ok, `phrase "${phrase}" not found in ${key}`);
+    }
+  }
 });
