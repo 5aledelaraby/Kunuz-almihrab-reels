@@ -349,7 +349,7 @@ window.setWorld=w=>{WORLD=w;layout(worlds[w].cfg);document.body.style.background
 window.setTime=t=>{
  worlds[WORLD].draw(t,eAt(t));
  drawText(t);
- if(WORLD!=='plate')document.body.style.opacity=ease(clamp(t/0.5))*(1-ease(clamp((t-(P.total-0.5))/0.5)));
+ if(WORLD!=='plate')document.body.style.opacity=(1-ease(clamp((t-(P.total-0.5))/0.5)));
 };
 window.drawnText=()=>P.timeline.map((s,i)=>Array.from(document.getElementById('v'+i).children).map(c=>c.textContent).join(' '));
 </script></body></html>`;

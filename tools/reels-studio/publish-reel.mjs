@@ -25,7 +25,11 @@ const log = (...a) => console.log(`[reels ${key}]`, ...a);
 
 // ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
 const TEMPLATES = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
-const RECITERS = [7, 3, 10, 5, 4, 6, 9, 2, 97, 161];
+const RECITERS = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8")).enabled;
+if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
+  console.error("config/reciters.json has no enabled reciters; nothing to publish");
+  process.exit(1);
+}
 // Short, complete passages (surah, from, to). Timing or length trouble moves on to the next one.
 const PASSAGES = [
   [112, 1, 4],
