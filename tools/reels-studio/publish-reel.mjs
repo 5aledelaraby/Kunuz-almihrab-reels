@@ -15,7 +15,7 @@ const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
 const STORY_SLOTS = ["am", "d2", "f2", "s4", "d3"]; // 5 Stories a day, mixed on purpose: 2 Quran, 2 duas, 1 selected passage, spread over the day
 const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1", "f2", "f3"];
-if (!SLOTS.includes(slot) || !outArg || !stateArg) {
+if ((!SLOTS.includes(slot) && slot !== "x1") || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
 }
@@ -41,6 +41,7 @@ if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
 
 // Well-known passages (whole ayat, Tanzil text; surah, from, to). Slots e1..e10 use these. Too long, or timing trouble: next one.
 
+const IS_TEST = slot === "x1"; // diagnostic audio Reel, see audio-test.mjs
 const IS_DUA = slot.startsWith("d");
 const IS_FLOWER = slot.startsWith("f");
 const PASSAGES = IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
@@ -136,6 +137,19 @@ function gate(v) {
 
 // ---- plan, render, gate; on a timing or gate failure move on to the next passage (at most 6 tries) ----
 let result = null;
+if (IS_TEST) {
+  const r = sh("node", [path.join(repo, "tools/reels-studio/audio-test.mjs"), path.join(out, "audiotest"), process.env.TEST_RECITERS ?? ""].filter((x, i) => i < 2 || x));
+  if (r.status !== 0) {
+    console.error("audio test render failed:", String(r.stderr || r.stdout).slice(-600));
+    process.exit(1);
+  }
+  const video = r.stdout.trim().split("\n").at(-1);
+  const meas = JSON.parse(sh("node", [path.join(repo, "tools/reels-studio/measure.mjs"), video]).stdout);
+  const checks = gate(meas);
+  for (const [name, ok] of checks) log(`gate ${ok ? "PASS" : "FAIL"}: ${name}`);
+  if (checks.some(([, ok]) => !ok)) process.exit(1);
+  result = { surah: 1, from: 1, to: 1, reciter: 0, template: "audiotest", video, meas };
+}
 for (let attempt = 0; attempt < 6 && !result; attempt++) {
   const [surah, from, to] = PASSAGES[(n + attempt) % PASSAGES.length];
   let reciter = RECITERS[(n * 3 + 1 + attempt) % RECITERS.length];
@@ -202,11 +216,13 @@ if (!result) {
 }
 
 // ---- caption: Tanzil text verbatim, reference, reciter, link ----
-const ayat = tanzil.filter((a) => a.surah === result.surah && a.ayah >= result.from && a.ayah <= result.to);
-const surahAr = surahs.find((x) => x.number === result.surah).nameArabic;
+const ayat = IS_TEST ? [] : tanzil.filter((a) => a.surah === result.surah && a.ayah >= result.from && a.ayah <= result.to);
+const surahAr = surahs.find((x) => x.number === result.surah)?.nameArabic ?? "";
 const range =
   result.from === result.to ? `الآية ${AD(result.from)}` : `الآيات ${AD(result.from)}–${AD(result.to)}`;
-const caption = [
+const caption = IS_TEST
+  ? "اختبار صوت داخلي: ٩ قرّاء بالترتيب. سيُحذف بعد الفحص.\nبيانات القرآن مقدّمة من Quran Foundation"
+  : [
   ...(IS_DUA ? ["دعاء من القرآن الكريم"] : []),
   ...(IS_FLOWER ? ["كم صفة من هذه الصفات تجدها في نفسك؟ 🤍"] : []),
   ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
