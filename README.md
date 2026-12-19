@@ -1,8 +1,47 @@
 # Mihrab Reels
 
-Makes and posts Quran recitation Reels for the Kunuz Al Mihrab Facebook Page (https://kunuzalmihrab.com), run by GitHub Actions.
+Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab Facebook Page (https://kunuzalmihrab.com), run by GitHub Actions (free on a public repository). Nothing here stores data from the Quran Foundation API; audio and facts are read during a run.
 
-- Quran text: Tanzil Project (https://tanzil.net), CC BY 3.0, copied verbatim in `data/sources/` with its header kept.
-- Recitation audio and word timing: Quran Foundation API (Quran.com). The audio is downloaded during a run and deleted by it; nothing from the API is stored here.
-- Secret needed: `FB_PAGE_TOKEN` (repository secret).
-- Manual run: Actions > Reels > Run workflow. Scheduled runs happen only when the repository variable `REELS_MODE` is `publish`.
+## What it posts each day
+
+| Slots | What | Script |
+|---|---|---|
+| `am s2 s3 s4 pm` | Quran Reels (reciter, template and passage rotate) | `tools/reels-studio/publish-reel.mjs` |
+| `d1..d5` | Reels of duas that are Quran verses | same |
+| `e1..e10` | Reels of selected well-known passages | same |
+| `p1 p3 p5` | Picture posts: a Quran passage about a Prophet | `tools/posts/publish-post.mjs` |
+| `p2` | Picture post: facts about a surah | same |
+| `p4` | Picture post: an ayah and its al-Muyassar explanation | same |
+| `i1..i5` | The same kinds in 8 other languages (Quran text stays Arabic) | same, texts in `tools/posts/langs.mjs` |
+
+Five of the Reels (`am d2 e6 s4 d5`) are also published as Page video Stories. Every post carries the Hijri date, the fixed hashtags `#كنوز_المحراب` (and `#KunuzAlMihrab` in other languages) and a rotating set of others (`tools/reels-studio/hijri.mjs`, `tools/posts/langs.mjs`).
+
+Each slot has a 3-hour window; the hour inside it changes daily. One hourly job (`.github/workflows/reels.yml`) runs the slots whose hour it is. A slot already posted that day is skipped (log on the orphan branch `reels-state`).
+
+## Running it
+
+- Secret: `FB_PAGE_TOKEN` (a never-expiring token; the Page and its own token are found through `/me/accounts`). Variables: `REELS_MODE` (`publish` to post on schedule; anything else pauses it), optional `REELS_PAGE_ID`.
+- Manual run: Actions > Reels > Run workflow, pick a slot and `dry` (renders and checks, posts nothing, keeps the result for a day) or `publish`.
+- **Pause everything:** set `REELS_MODE` to anything but `publish`.
+- **Remove a reciter** (for example after a copyright claim): delete its id from `config/reciters.json`.
+- **Add or change content:** edit `tools/shared/content.mjs` (lists of passages and Prophet stories). `npm test` checks that every ayah exists in the Tanzil file and that every Prophet has a name in every language.
+- Checks: `npm test` runs on every push (`check.yml`). `health.yml` runs daily and fails (GitHub emails the owner) if the token stops working, nothing was published in 26 hours, or most attempts failed.
+
+## Rules this project keeps
+
+- Quran text only from the Tanzil file, never changed (the stray spaces of the dataset are the only thing ignored). Nothing about religion is written by the code except short question hooks and fixed labels; Quran meanings are never machine-translated.
+- Reels pass a quality gate before any upload (9:16, fps, length, H.264 yuv420p, AAC 48 kHz, loudness and true peak). A failed passage is skipped and the next one tried (up to 6 times). When the word timing of the provider does not match the text, the verse's own verified start and end are used and the whole verse shows at once.
+- No metrics are invented. A Story or post failure is logged and never stops the Reels.
+
+## Rights (open items, decided by the owner)
+
+- Quran text: Tanzil (CC BY 3.0), credited in every caption.
+- Audio and surah facts: Quran Foundation (credited). The owner states Quran Foundation approved the use; no written text is on file. Facebook can still mute a Reel when a recording's rights holder claims it; remove that reciter (see above).
+- Al-Tafsir al-Muyassar (King Fahd Complex): re-use terms are **not verified**. Used at the owner's decision on 2026-12-19, read from AlQuran.cloud during the run and credited in the caption; to be cleared with the rights holder.
+- Languages: no Quran translation is used because translations have their own rights holders. If a licensed one is found, it can be added in `langs.mjs`.
+
+## Known limits
+
+- The Hijri date uses the Umm al-Qura calendar and can differ by a day from local moon sighting.
+- Quran Foundation word timing often does not match the text word for word; those verses appear as a whole.
+- Stories need a fresh upload of the video; if Facebook refuses it, only the log shows it.

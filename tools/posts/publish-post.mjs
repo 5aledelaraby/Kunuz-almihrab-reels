@@ -9,11 +9,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 import { hijriOf, hashtags } from "../reels-studio/hijri.mjs";
+import { LANGS, intlHashtags } from "./langs.mjs";
+import { PROPHETS, TAFSIR_AYAT } from "../shared/content.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const require = createRequire(path.join(repo, "package.json"));
 const [slot, out, stateFile] = process.argv.slice(2);
-const SLOTS = ["p1", "p2", "p3", "p4", "p5"];
+const SLOTS = ["p1", "p2", "p3", "p4", "p5", "i1", "i2", "i3", "i4", "i5"];
 if (!SLOTS.includes(slot) || !out || !stateFile) {
   console.error("usage: publish-post.mjs <p1..p5> <outDir> <stateFile>");
   process.exit(2);
@@ -31,36 +33,22 @@ if (state.reels.some((r) => r.key === key && r.status === "published")) {
 }
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + SLOTS.indexOf(slot);
+// i1..i5: the same kinds in another language (a different one each post); the Quran text stays Arabic
+const LG = slot.startsWith("i") ? LANGS[(dayNo * 5 + Number(slot[1]) - 1) % LANGS.length] : null;
 const dateObj = new Date(date + "T12:00:00Z");
 const hijri = hijriOf(dateObj);
 
 // Passages about the Prophets: the question is only a hook, the answer is the verse itself (Tanzil text, verbatim).
-const PEACE = "عليه السلام";
-const PROPHETS = [
-  ["إبراهيم", PEACE, "لمّا اتحط في النار.. إيه اللي حصل؟ 🔥", 21, 69, 69],
-  ["نوح", PEACE, "نوح شكا لربه من قومه.. قال إيه؟", 71, 5, 6],
-  ["يوسف", PEACE, "أول حلم شافه يوسف وهو صغير.. كان إيه؟ ✨", 12, 4, 4],
-  ["يعقوب", PEACE, "يعقوب لمّا حزن على يوسف.. قال إيه؟", 12, 86, 86],
-  ["موسى", PEACE, "موسى لمّا كان محتاج.. دعا بإيه؟", 28, 24, 24],
-  ["أيوب", PEACE, "أيوب وقت البلاء.. نادى ربه بإيه؟", 21, 83, 83],
-  ["سليمان", PEACE, "سليمان والنملة.. إيه اللي حصل؟ 🐜", 27, 18, 19],
-  ["زكريا", PEACE, "زكريا نادى ربه في السر.. قال إيه؟", 19, 3, 4],
-  ["عيسى", PEACE, "أول كلام قاله عيسى وهو في المهد؟", 19, 30, 30],
-  ["محمد", "صلى الله عليه وسلم", "في الغار مع أبي بكر.. قال له إيه؟", 9, 40, 40],
-  ["إسماعيل", PEACE, "حوار إبراهيم مع ابنه إسماعيل.. كان إيه؟", 37, 102, 102],
-  ["شعيب", PEACE, "شعيب قال: وما توفيقي إلا بـ.. إيه؟", 11, 88, 88],
-  ["موسى", PEACE, "موسى عند البحر والجيش وراهم.. قال إيه؟ 🌊", 26, 61, 62],
-  ["إدريس", PEACE, "إدريس.. اتوصف في القرآن بإيه؟", 19, 56, 57],
-];
-const TAFSIR_AYAT = [[2,152],[2,153],[2,186],[3,139],[13,28],[94,5],[94,6],[93,3],[93,5],[65,3],[39,53],[40,60],[20,46],[57,4],[50,16]];
-const kind = ["p1", "p3", "p5"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : "surah";
+
+
+const kind = ["p1", "p3", "p5", "i1", "i3", "i5"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : "surah";
 const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
 
 let card; // {title, hook, body, foot}
 let caption;
 let surahNo;
 if (kind === "prophet") {
-  const k = Math.floor(n / 5) * 3 + ["p1", "p3", "p5"].indexOf(slot);
+  const k = Math.floor(n / SLOTS.length) * 3 + ["p1", "p3", "p5", "i1", "i3", "i5"].indexOf(slot);
   const [name, salam, hook, s, from, to] = PROPHETS[k % PROPHETS.length];
   const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
     .split("\n")
@@ -76,16 +64,38 @@ if (kind === "prophet") {
   const surahAr = surahs.find((x) => x.number === s)?.nameArabic;
   if (!surahAr) throw new Error(`no Arabic name for surah ${s}`);
   const range = from === to ? `الآية ${AD(from)}` : `الآيات ${AD(from)}–${AD(to)}`;
-  card = { title: `من قصة نبي الله ${name}`, hook, body: text, foot: `سورة ${surahAr} · ${range}` };
-  caption = [
-    `${hook}`,
-    text,
-    `من قصة نبي الله ${name} ${salam} · سورة ${surahAr} · ${range}`,
-    "نص القرآن: مشروع تنزيل (tanzil.net)",
-    `https://kunuzalmihrab.com/ar/quran/${s}`,
-    "كنوز المحراب · kunuzalmihrab.com",
-    hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #قصص_الأنبياء",
-  ].join("\n\n");
+  if (!LG) {
+    card = { title: `من قصة نبي الله ${name}`, hook, body: text, foot: `سورة ${surahAr} · ${range}` };
+    caption = [
+      `${hook}`,
+      text,
+      `من قصة نبي الله ${name} ${salam} · سورة ${surahAr} · ${range}`,
+      "نص القرآن: مشروع تنزيل (tanzil.net)",
+      `https://kunuzalmihrab.com/ar/quran/${s}`,
+      "كنوز المحراب · kunuzalmihrab.com",
+      hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #قصص_الأنبياء",
+    ].join("\n\n");
+  } else {
+    const nm = LG.names[name];
+    const pb = LG.pbuh[name === "محمد" ? 1 : 0];
+    let sName = surahAr;
+    if (LG.dir === "ltr") {
+      const r = await fetch(`https://api.quran.com/api/v4/chapters/${s}?language=en`);
+      if (!r.ok) throw new Error(`chapters API HTTP ${r.status}`);
+      sName = (await r.json()).chapter.name_simple;
+    }
+    const where = `${LG.surahTitle(sName)} · ${from === to ? from : `${from}–${to}`}`;
+    card = { title: LG.prophetTitle(nm, pb), hook: LG.prophetHook(nm), body: text, foot: where };
+    caption = [
+      LG.prophetHook(nm),
+      text,
+      `${LG.prophetTitle(nm, pb)} · ${where}`,
+      LG.textSrc,
+      `${LG.read} https://kunuzalmihrab.com/${LG.site}/quran/${s}`,
+      "كنوز المحراب · Kunuz Al-Mihrab · kunuzalmihrab.com",
+      intlHashtags(LG, n, LG.pTag),
+    ].join("\n\n");
+  }
 } else if (kind === "tafsir") {
   const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
     .split("\n")
@@ -93,7 +103,7 @@ if (kind === "prophet") {
     .map((l) => l.split("|"))
     .map(([su, ay, ...t]) => ({ s: +su, a: +ay, t: t.join("|") }));
   const surahs = JSON.parse(readFileSync(path.join(repo, "data/surah-names.json"), "utf8"));
-  const k0 = Math.floor(n / 5);
+  const k0 = Math.floor(n / SLOTS.length);
   let done = false;
   for (let t = 0; t < TAFSIR_AYAT.length && !done; t++) {
     const [s, a] = TAFSIR_AYAT[(k0 + t) % TAFSIR_AYAT.length];
@@ -121,33 +131,38 @@ if (kind === "prophet") {
   }
   if (!done) throw new Error("no ayah with a usable Muyassar text");
 } else {
-  const k = Math.floor(n / 5);
+  const k = Math.floor(n / SLOTS.length) * 2 + (slot === "i4" ? 1 : 0);
   surahNo = ((k * 7) % 114) + 1; // 7 and 114 share no factor: every surah comes up once in 114 posts
   const res = await fetch(`https://api.quran.com/api/v4/chapters/${surahNo}?language=ar`);
   if (!res.ok) throw new Error(`chapters API HTTP ${res.status}`);
   const c = (await res.json()).chapter;
-  const place = c.revelation_place === "madinah" ? "مدنية" : c.revelation_place === "makkah" ? "مكية" : null;
-  if (!place || !c.verses_count || !c.name_arabic) throw new Error("incomplete chapter data");
-  const lines = [
-    `${place}`,
-    `عدد آياتها ${AD(c.verses_count)} آية`,
-    `ترتيبها في المصحف ${AD(c.id)}`,
-    `ترتيب نزولها ${AD(c.revelation_order)}`,
-  ];
-  card = {
-    title: `سورة ${c.name_arabic}`,
-    hook: "تعرف إيه عن السورة دي؟ 🤔",
-    body: lines.join("\n"),
-    foot: "من بيانات مؤسسة القرآن",
-  };
-  caption = [
-    `تعرف إيه عن سورة ${c.name_arabic}؟ 🤔`,
-    `• ${lines.join("\n• ")}`,
-    "بيانات السور: مؤسسة القرآن (Quran.com)",
-    `اقرأها واسمعها: https://kunuzalmihrab.com/ar/quran/${c.id}`,
-    "كنوز المحراب · kunuzalmihrab.com",
-    hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #سور_القرآن #معلومات_قرآنية",
-  ].join("\n\n");
+  if (!c.revelation_place || !c.verses_count || !c.name_arabic || !c.name_simple) throw new Error("incomplete chapter data");
+  const mad = c.revelation_place === "madinah";
+  if (!LG) {
+    const place = mad ? "مدنية" : "مكية";
+    const lines = [place, `عدد آياتها ${AD(c.verses_count)} آية`, `ترتيبها في المصحف ${AD(c.id)}`, `ترتيب نزولها ${AD(c.revelation_order)}`];
+    card = { title: `سورة ${c.name_arabic}`, hook: "تعرف إيه عن السورة دي؟ 🤔", body: lines.join("\n"), foot: "من بيانات مؤسسة القرآن" };
+    caption = [
+      `تعرف إيه عن سورة ${c.name_arabic}؟ 🤔`,
+      `• ${lines.join("\n• ")}`,
+      "بيانات السور: مؤسسة القرآن (Quran.com)",
+      `اقرأها واسمعها: https://kunuzalmihrab.com/ar/quran/${c.id}`,
+      "كنوز المحراب · kunuzalmihrab.com",
+      hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #سور_القرآن #معلومات_قرآنية",
+    ].join("\n\n");
+  } else {
+    const nm = LG.dir === "ltr" ? c.name_simple : c.name_arabic;
+    const lines = [mad ? LG.medinan : LG.meccan, LG.verses(c.verses_count), LG.mushaf(c.id), LG.rev(c.revelation_order)];
+    card = { title: LG.surahTitle(nm), hook: LG.surahHook, body: lines.join("\n"), foot: LG.src };
+    caption = [
+      `${LG.surahHook} — ${LG.surahTitle(nm)}`,
+      `• ${lines.join("\n• ")}`,
+      LG.src,
+      `${LG.read} https://kunuzalmihrab.com/${LG.site}/quran/${c.id}`,
+      "كنوز المحراب · Kunuz Al-Mihrab · kunuzalmihrab.com",
+      intlHashtags(LG, n, LG.sTag),
+    ].join("\n\n");
+  }
 }
 
 // ---- image (1080x1350), Playwright ----
@@ -168,11 +183,11 @@ const html = `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
 @font-face{font-family:P;font-weight:400 700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-500-normal.woff2")})}
 @font-face{font-family:P;font-weight:700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2")})}
-html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidden;font-family:P;direction:rtl}
+html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidden;font-family:P;direction:${LG?.dir ?? "rtl"}}
 .bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,${TH[0]} 0,${TH[1]} 55%,${TH[2]} 100%)}
 .top{position:absolute;top:90px;width:1080px;text-align:center;color:${TH[4]};font-weight:700;font-size:54px}
 .hook{position:absolute;top:210px;width:900px;left:90px;text-align:center;color:#F6F2E9;font-size:44px;line-height:1.6}
-.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" ? "P" : "Q"}}
+.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;direction:${kind === "surah" ? (LG?.dir ?? "rtl") : "rtl"};font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" ? "P" : "Q"}}
 .taf{position:absolute;left:90px;width:900px;top:800px;text-align:center;color:#E8EEE9;font-size:38px;line-height:1.8}
 .foot{position:absolute;top:1030px;width:1080px;text-align:center;color:${TH[4]};font-size:40px}
 .band{position:absolute;left:0;top:1190px;width:1080px;height:160px;background:${TH[3]};text-align:center;color:#fff}

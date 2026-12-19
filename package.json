@@ -8,5 +8,8 @@
     "@fontsource/amiri-quran": "^5.3.1",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "playwright": "1.63.0"
+  },
+  "scripts": {
+    "test": "node --test tests/content.test.mjs"
   }
 }

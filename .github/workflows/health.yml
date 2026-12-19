@@ -1,0 +1,34 @@
+name: Health
+
+# Once a day: is the token still valid, and did the posting really happen in the last 26 hours?
+# A problem makes this run fail, and GitHub emails the owner. Posts nothing.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Load the log
+        run: |
+          mkdir -p state
+          if git ls-remote --exit-code --heads origin reels-state >/dev/null 2>&1; then
+            git fetch --depth=1 origin reels-state
+            git show FETCH_HEAD:reels-log.json > state/reels-log.json || echo '{"reels":[]}' > state/reels-log.json
+          else
+            echo '{"reels":[]}' > state/reels-log.json
+          fi
+      - name: Check
+        env:
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: node tools/health/check.mjs state/reels-log.json

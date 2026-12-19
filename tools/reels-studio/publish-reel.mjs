@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "node:fs";
 import path from "node:path";
+import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES } from "../shared/content.mjs";
 import { hijriOf, hijriLabel, hashtags } from "./hijri.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -33,81 +34,12 @@ if (!Array.isArray(RECITERS) || RECITERS.length === 0) {
   process.exit(1);
 }
 // Short, complete passages (surah, from, to). Timing or length trouble moves on to the next one.
-const QURAN_PASSAGES = [
-  [112, 1, 4],
-  [113, 1, 5],
-  [114, 1, 6],
-  [108, 1, 3],
-  [103, 1, 3],
-  [93, 1, 8],
-  [94, 1, 8],
-  [97, 1, 5],
-  [55, 1, 4],
-  [110, 1, 3],
-  [109, 1, 6],
-  [111, 1, 5],
-  [105, 1, 5],
-  [106, 1, 4],
-  [107, 1, 7],
-  [95, 1, 8],
-  // moving passages from across the Quran (whole ayat, checked against the Tanzil text)
-  [39, 53, 53],
-  [2, 152, 152],
-  [2, 186, 186],
-  [13, 28, 28],
-  [3, 139, 139],
-  [2, 155, 157],
-  [50, 16, 16],
-  [3, 185, 185],
-  [55, 26, 27],
-  [41, 30, 31],
-  [3, 173, 174],
-  [40, 60, 60],
-  [16, 97, 97],
-  [59, 18, 18],
-  [18, 46, 46],
-  [64, 11, 11],
-  [29, 69, 69],
-];
+
 // Duas that are themselves Quran verses (whole ayat, text from the Tanzil file; surah, from, to). Slots d1..d5 use these.
 // Each one was read against the Tanzil text; timing trouble moves on to the next one, as for every passage.
-const DUA_PASSAGES = [
-  [2, 201, 201],
-  [7, 23, 23],
-  [18, 10, 10],
-  [20, 25, 28],
-  [21, 87, 87],
-  [23, 118, 118],
-  [25, 74, 74],
-  [59, 10, 10],
-];
+
 // Well-known passages (whole ayat, Tanzil text; surah, from, to). Slots e1..e10 use these. Too long, or timing trouble: next one.
-const SELECTED_PASSAGES = [
-  [2, 255, 255],
-  [2, 285, 286],
-  [1, 1, 7],
-  [59, 22, 24],
-  [67, 1, 4],
-  [55, 1, 13],
-  [78, 1, 16],
-  [87, 1, 9],
-  [91, 1, 10],
-  [92, 1, 11],
-  [96, 1, 5],
-  [99, 1, 8],
-  [101, 1, 11],
-  [102, 1, 8],
-  [104, 1, 9],
-  [89, 27, 30],
-  [57, 1, 6],
-  [24, 35, 35],
-  [17, 23, 24],
-  [23, 1, 11],
-  [3, 18, 18],
-  [3, 26, 27],
-  [18, 1, 5],
-  [112, 1, 4],
-];
+
 const IS_DUA = slot.startsWith("d");
 const PASSAGES = IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);

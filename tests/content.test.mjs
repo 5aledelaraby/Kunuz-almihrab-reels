@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, PROPHETS, TAFSIR_AYAT } from "../tools/shared/content.mjs";
+import { LANGS, intlHashtags } from "../tools/posts/langs.mjs";
+import { hijriOf, hashtags } from "../tools/reels-studio/hijri.mjs";
+
+const root = path.resolve(import.meta.dirname, "..");
+const tanzil = new Set(
+  readFileSync(path.join(root, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
+    .split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("|").slice(0, 2).join(":")),
+);
+const names = new Set(JSON.parse(readFileSync(path.join(root, "data/surah-names.json"), "utf8")).map((x) => x.number));
+const all = [
+  ...QURAN_PASSAGES.map((p) => ["quran", ...p]),
+  ...DUA_PASSAGES.map((p) => ["dua", ...p]),
+  ...SELECTED_PASSAGES.map((p) => ["selected", ...p]),
+  ...PROPHETS.map((p) => ["prophet", p[3], p[4], p[5]]),
+  ...TAFSIR_AYAT.map(([s, a]) => ["tafsir", s, a, a]),
+];
+
+test("every listed ayah exists in the Tanzil file", () => {
+  for (const [kind, s, from, to] of all) {
+    assert.ok(from <= to, `${kind} ${s}:${from}-${to} is backwards`);
+    for (let a = from; a <= to; a++) assert.ok(tanzil.has(`${s}:${a}`), `${kind} ${s}:${a} not found`);
+  }
+});
+
+test("posts with an Arabic surah name in the frame have that name on file", () => {
+  for (const [kind, s] of all) if (["prophet", "tafsir", "quran", "dua", "selected"].includes(kind)) assert.ok(names.has(s), `${kind}: no Arabic name for surah ${s}`);
+});
+
+test("no passage is listed twice inside one list", () => {
+  for (const [nm, list] of [["quran", QURAN_PASSAGES], ["dua", DUA_PASSAGES], ["selected", SELECTED_PASSAGES]]) {
+    const keys = list.map((p) => p.join(":"));
+    assert.equal(new Set(keys).size, keys.length, `${nm} has a duplicate`);
+  }
+});
+
+test("every language has every field and a name for every Prophet", () => {
+  assert.ok(LANGS.length >= 8);
+  for (const L of LANGS) {
+    for (const f of ["code", "dir", "site", "meccan", "medinan", "read", "src", "textSrc", "surahHook", "pTag", "sTag"]) assert.equal(typeof L[f], "string", `${L.code}.${f}`);
+    for (const f of ["prophetTitle", "prophetHook", "surahTitle", "verses", "mushaf", "rev"]) assert.equal(typeof L[f], "function", `${L.code}.${f}`);
+    assert.equal(L.pbuh.length, 2);
+    assert.ok(L.tags.length >= 6 && new Set(L.tags).size === L.tags.length, `${L.code} tags`);
+    for (const p of PROPHETS) assert.ok(L.names[p[0]], `${L.code}: no name for ${p[0]}`);
+  }
+});
+
+test("hijri date is sane and moves forward day by day", () => {
+  let prev = null;
+  for (let d = 0; d < 60; d++) {
+    const h = hijriOf(new Date(Date.UTC(2026, 11, 19 + d, 12)));
+    assert.ok(h.day >= 1 && h.day <= 30 && h.month >= 1 && h.month <= 12);
+    if (prev) assert.ok(h.day === prev.day + 1 || h.day === 1, "date jumped");
+    prev = h;
+  }
+});
+
+test("hashtags: fixed ones always present, no repeats, different for different posts", () => {
+  const d = new Date("2026-12-24T12:00:00Z");
+  const h = hijriOf(d);
+  const seen = new Set();
+  for (let n = 0; n < 200; n++) {
+    const t = hashtags({ n, date: d, h, isDua: n % 3 === 0 }).split(" ");
+    assert.ok(t.includes("#كنوز_المحراب") && t.includes("#القرآن_الكريم"));
+    assert.equal(new Set(t).size, t.length);
+    seen.add(t.join(" "));
+    for (const L of LANGS) {
+      const x = intlHashtags(L, n, L.pTag).split(" ");
+      assert.ok(x.includes("#كنوز_المحراب") && x.includes("#KunuzAlMihrab"));
+      assert.equal(new Set(x).size, x.length);
+    }
+  }
+  assert.ok(seen.size > 150);
+});
+
+test("workflow slots, scripts and table agree", () => {
+  const wf = readFileSync(path.join(root, ".github/workflows/reels.yml"), "utf8");
+  const options = wf.match(/options: \[(am,[^\]]+)\]/)[1].split(",").map((s) => s.trim());
+  const table = [...wf.matchAll(/(\w+):\d+:\d+(?=[ "])/g)].map((m) => m[1]);
+  const reelSlots = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
+  const postSlots = readFileSync(path.join(root, "tools/posts/publish-post.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
+  const scripts = new Set([...reelSlots, ...postSlots]);
+  assert.deepEqual([...options].sort(), [...scripts].sort(), "dispatch options differ from the scripts' slots");
+  assert.deepEqual([...new Set(table)].sort(), [...scripts].sort(), "the schedule table differs from the scripts' slots");
+});
+
+test("the reciter list is not empty and has no duplicates", () => {
+  const r = JSON.parse(readFileSync(path.join(root, "config/reciters.json"), "utf8")).enabled;
+  assert.ok(r.length >= 3 && new Set(r).size === r.length);
+});
