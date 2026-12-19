@@ -12,7 +12,7 @@ import { hijriOf, hijriLabel, hashtags } from "./hijri.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
-const STORY_SLOTS = ["am", "s2", "s3", "s4", "pm"]; // the 5 Quran slots also go out as a Story
+const STORY_SLOTS = ["am", "d2", "e6", "s4", "d5"]; // 5 Stories a day, mixed on purpose: 2 Quran, 2 duas, 1 selected passage, spread over the day
 const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "d4", "d5", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10"];
 if (!SLOTS.includes(slot) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
