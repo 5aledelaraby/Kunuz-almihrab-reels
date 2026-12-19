@@ -1,0 +1,319 @@
+/* global process, console, fetch, URLSearchParams, setTimeout */
+// One Reel, start to finish, on a GitHub Actions runner (or locally):
+//   plan (rotation) -> duplicate check -> render -> measure -> quality gate -> caption -> publish -> log.
+// Usage: node tools/reels-studio/publish-reel.mjs <slot: am|pm> <outDir> <stateFile>
+// Env: REELS_MODE = dry (default) | publish ; FB_PAGE_ID, FB_PAGE_TOKEN (only for publish; never printed);
+//      REELS_DATE (YYYY-MM-DD, optional override for tests).
+// Never publishes in dry mode. Exits 0 on a clean skip (already done) and 1 on any failure.
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "node:fs";
+import path from "node:path";
+
+const repo = path.resolve(import.meta.dirname, "../..");
+const [slot, outArg, stateArg] = process.argv.slice(2);
+if (!["am", "pm"].includes(slot) || !outArg || !stateArg) {
+  console.error("usage: node publish-reel.mjs <am|pm> <outDir> <stateFile>");
+  process.exit(1);
+}
+const out = path.resolve(outArg);
+const stateFile = path.resolve(stateArg);
+const MODE = process.env.REELS_MODE === "publish" ? "publish" : "dry";
+const date = process.env.REELS_DATE ?? new Date().toISOString().slice(0, 10);
+const key = `${date}:${slot}`;
+const log = (...a) => console.log(`[reels ${key}]`, ...a);
+
+// ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
+const TEMPLATES = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
+const RECITERS = [7, 3, 10, 5, 4, 6, 9, 2, 97, 161];
+// Short, complete passages (surah, from, to). Timing or length trouble moves on to the next one.
+const PASSAGES = [
+  [112, 1, 4],
+  [113, 1, 5],
+  [114, 1, 6],
+  [108, 1, 3],
+  [103, 1, 3],
+  [93, 1, 8],
+  [94, 1, 8],
+  [97, 1, 5],
+  [55, 1, 4],
+  [110, 1, 3],
+  [109, 1, 6],
+  [111, 1, 5],
+  [105, 1, 5],
+  [106, 1, 4],
+  [107, 1, 7],
+  [95, 1, 8],
+];
+const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
+const n = dayNo * 2 + (slot === "pm" ? 1 : 0);
+const NAMES = {
+  7: "الشيخ مشاري راشد العفاسي",
+  3: "الشيخ عبد الرحمن السديس",
+  10: "الشيخ سعود الشريم",
+  5: "الشيخ هاني الرفاعي",
+  4: "الشيخ أبو بكر الشاطري",
+  6: "الشيخ محمود خليل الحصري",
+  9: "الشيخ محمد صديق المنشاوي",
+  2: "الشيخ عبد الباسط عبد الصمد",
+  97: "الشيخ ياسر الدوسري",
+  161: "الشيخ خليفة الطنيجي",
+};
+
+// ---- state / duplicate prevention ----
+const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : { reels: [] };
+if (state.reels.some((r) => r.key === key && r.status === "published")) {
+  log("already published for this slot; nothing to do");
+  process.exit(0);
+}
+
+// ---- Tanzil text (verbatim file; only the basmala before ayah 1 is left out, as in apps/api/src/reels/tanzil.ts) ----
+const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
+const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
+  .split("\n")
+  .filter((l) => l && !l.startsWith("#"))
+  .map((l) => {
+    const [s, a, ...r] = l.split("|");
+    let text = r.join("|");
+    if (a === "1" && s !== "1" && s !== "9") {
+      const w = text.split(" ");
+      if (bare(w[0]) === "بسم" && w.length > 4) text = w.slice(4).join(" ");
+    }
+    return { surah: Number(s), ayah: Number(a), text };
+  });
+const surahs = JSON.parse(readFileSync(path.join(repo, "data/surah-names.json"), "utf8"));
+const AD = (x) => String(x).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
+
+function sh(cmd, args, env = {}) {
+  const r = spawnSync(cmd, args, { encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: 1 << 28 });
+  return r;
+}
+
+function gate(v) {
+  const probe = v.ffprobe;
+  const vs = probe.streams.find((s) => s.codec_type === "video");
+  const as = probe.streams.find((s) => s.codec_type === "audio");
+  const [num, den] = vs.r_frame_rate.split("/").map(Number);
+  const fps = num / den;
+  const dur = Number(probe.format.duration);
+  const checks = [
+    ["resolution 9:16", vs.width * 16 === vs.height * 9 && vs.width >= 540],
+    ["integer fps 24-60", Number.isInteger(fps) && fps >= 24 && fps <= 60],
+    ["duration 3-90 s", dur >= 3 && dur <= 90],
+    ["h264 yuv420p", vs.codec_name === "h264" && vs.pix_fmt === "yuv420p"],
+    [
+      "aac 48 kHz stereo >=128 kbps",
+      !!as &&
+        as.codec_name === "aac" &&
+        Number(as.sample_rate) === 48000 &&
+        as.channels === 2 &&
+        Number(as.bit_rate) >= 128000,
+    ],
+    [
+      "loudness -17.5..-14.5 LUFS",
+      v.loudnessLufs !== null && v.loudnessLufs >= -17.5 && v.loudnessLufs <= -14.5,
+    ],
+    ["true peak <= -1.0 dBFS", v.truePeakDb !== null && v.truePeakDb <= -1.0],
+  ];
+  return checks;
+}
+
+// ---- plan, render, gate; on a timing or gate failure move on to the next passage (at most 6 tries) ----
+let result = null;
+for (let attempt = 0; attempt < 6 && !result; attempt++) {
+  const [surah, from, to] = PASSAGES[(n + attempt) % PASSAGES.length];
+  const reciter = RECITERS[(n * 3 + 1 + attempt) % RECITERS.length];
+  const template = TEMPLATES[(n * 3 + 2 + attempt) % TEMPLATES.length];
+  const dir = path.join(out, `try${attempt}`);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  log(`plan: ${surah}:${from}-${to}, reciter ${reciter}, template ${template}`);
+  const r = sh("node", [path.join(repo, "tools/reels-studio/demo-templates.mjs"), dir, template], {
+    SURAH: String(surah),
+    FROM: String(from),
+    TO: String(to),
+    RECITER: String(reciter),
+  });
+  if (r.status !== 0) {
+    log("render failed:", (r.stderr || r.stdout).slice(-300));
+    continue;
+  }
+  const video = path.join(dir, `${template}.mp4`);
+  const m = sh("node", [path.join(repo, "tools/reels-studio/measure.mjs"), video]);
+  if (m.status !== 0) {
+    log("measure failed");
+    continue;
+  }
+  const meas = JSON.parse(m.stdout);
+  const checks = gate(meas);
+  for (const [name, ok] of checks) log(`gate ${ok ? "PASS" : "FAIL"}: ${name}`);
+  if (checks.some(([, ok]) => !ok)) continue;
+  result = { surah, from, to, reciter, template, video, meas };
+}
+if (!result) {
+  console.error("no passage passed the quality gate");
+  process.exit(1);
+}
+
+// ---- caption: Tanzil text verbatim, reference, reciter, credits, link ----
+const ayat = tanzil.filter((a) => a.surah === result.surah && a.ayah >= result.from && a.ayah <= result.to);
+const surahAr = surahs.find((x) => x.number === result.surah).nameArabic;
+const range =
+  result.from === result.to ? `الآية ${AD(result.from)}` : `الآيات ${AD(result.from)}–${AD(result.to)}`;
+const caption = [
+  ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
+  `سورة ${surahAr} · ${range}`,
+  `القارئ: ${NAMES[result.reciter]}`,
+  "الصوت: مؤسسة القرآن (Quran.com) · نص القرآن: مشروع تنزيل (tanzil.net)",
+  `https://kunuzalmihrab.com/ar/quran/${result.surah}`,
+  "كنوز المحراب · kunuzalmihrab.com",
+].join("\n\n");
+if (!caption.includes("Quran.com") || !caption.includes("tanzil.net")) {
+  console.error("caption lacks credit");
+  process.exit(1);
+}
+writeFileSync(path.join(out, "caption.txt"), caption);
+log("caption ready (" + caption.length + " chars)");
+
+const entry = {
+  key,
+  mode: MODE,
+  surah: result.surah,
+  from: result.from,
+  to: result.to,
+  reciter: result.reciter,
+  template: result.template,
+  loudness: result.meas.loudnessLufs,
+  at: new Date().toISOString(),
+  status: "rendered",
+};
+
+if (MODE !== "publish") {
+  log("dry mode: not publishing");
+  entry.status = "dry-run";
+  writeFileSync(path.join(out, "final.mp4"), readFileSync(result.video));
+  console.log(JSON.stringify(entry));
+  process.exit(0);
+}
+
+// ---- publish (Meta Reels API v25.0): start -> upload bytes -> finish -> poll ----
+const token = process.env.FB_PAGE_TOKEN?.trim();
+if (!token) {
+  console.error("FB_PAGE_TOKEN missing");
+  process.exit(1);
+}
+const G = "https://graph.facebook.com/v25.0";
+const jf = async (url, init, what) => {
+  const res = await fetch(url, init);
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e = body?.error;
+    throw new Error(
+      `${what} failed (HTTP ${res.status}${e?.code ? `, code ${e.code}` : ""}): ${e?.message ?? "no message"}`,
+    );
+  }
+  return body;
+};
+const retry = async (f, what) => {
+  let last;
+  for (let i = 1; i <= 3; i++) {
+    try {
+      return await f();
+    } catch (e) {
+      last = e;
+      log(`${what} attempt ${i}: ${e.message}`);
+      await new Promise((r) => setTimeout(r, 2000 * i));
+    }
+  }
+  throw last;
+};
+try {
+  // the Page's own id comes from its access token
+  const pageId = String(
+    (await jf(`${G}/me?fields=id`, { headers: { Authorization: `Bearer ${token}` } }, "me")).id,
+  );
+  const start = await retry(
+    () =>
+      jf(
+        `${G}/${pageId}/video_reels`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: new URLSearchParams({ upload_phase: "start" }),
+        },
+        "start",
+      ),
+    "start",
+  );
+  const videoId = String(start.video_id);
+  const uploadUrl = start.upload_url ?? `https://rupload.facebook.com/video-upload/v25.0/${videoId}`;
+  entry.videoId = videoId;
+  entry.status = "started";
+  const bytes = readFileSync(result.video);
+  await retry(async () => {
+    const b = await jf(
+      uploadUrl,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `OAuth ${token}`,
+          offset: "0",
+          file_size: String(statSync(result.video).size),
+          "Content-Type": "application/octet-stream",
+        },
+        body: bytes,
+      },
+      "upload",
+    );
+    if (b?.success === false) throw new Error("upload refused");
+  }, "upload");
+  entry.status = "uploaded";
+  await retry(
+    () =>
+      jf(
+        `${G}/${pageId}/video_reels`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: new URLSearchParams({
+            upload_phase: "finish",
+            video_id: videoId,
+            video_state: "PUBLISHED",
+            description: caption,
+          }),
+        },
+        "finish",
+      ),
+    "finish",
+  );
+  entry.status = "finished";
+  for (let i = 0; i < 20; i++) {
+    const s =
+      (await jf(`${G}/${videoId}?fields=status`, { headers: { Authorization: `Bearer ${token}` } }, "status"))
+        .status ?? {};
+    log(
+      "status:",
+      JSON.stringify({
+        video: s.video_status,
+        up: s.uploading_phase?.status,
+        proc: s.processing_phase?.status,
+        pub: s.publishing_phase?.status,
+      }),
+    );
+    const err = s.processing_phase?.error?.message ?? s.publishing_phase?.error?.message;
+    if (s.video_status === "error" || err) throw new Error("platform error: " + (err ?? "unknown"));
+    if (s.publishing_phase?.status === "complete") {
+      entry.status = "published";
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 15000));
+  }
+} catch (e) {
+  entry.status = entry.status === "finished" ? "finished-unconfirmed" : "failed";
+  entry.error = String(e.message).replace(token, "***");
+  console.error(entry.error);
+}
+state.reels = state.reels.filter((r) => r.key !== key).concat(entry);
+mkdirSync(path.dirname(stateFile), { recursive: true });
+writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
+console.log(JSON.stringify(entry));
+process.exit(entry.status === "published" || entry.status === "finished-unconfirmed" ? 0 : 1);

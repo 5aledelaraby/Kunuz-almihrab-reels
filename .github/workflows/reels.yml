@@ -1,0 +1,112 @@
+name: Reels
+
+# Makes and posts one Reel on the Facebook Page (see README.md).
+#   Scheduled: only when the repository variable REELS_MODE is exactly "publish". Set it to anything else to pause.
+#   Manual (Actions > Reels > Run workflow): choose slot and mode. "dry" renders and checks but posts nothing and
+#   keeps the finished video as an artifact for one day; "publish" posts it publicly.
+# Six cron times a day; each day one morning and one evening time is the chosen one, so posting times change daily.
+# Repository secret: FB_PAGE_TOKEN (the Page's access token; never printed). The Page id is read from the token.
+# GitHub emails the owner when a run fails. Quran Foundation files are downloaded during the run and deleted by it;
+# no audio is stored in the repository.
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+    - cron: "30 5 * * *"
+    - cron: "30 7 * * *"
+    - cron: "30 15 * * *"
+    - cron: "30 17 * * *"
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "am or pm (changes which passage, reciter and template come up)"
+        type: choice
+        options: [am, pm]
+        default: am
+      mode:
+        description: "dry = render and check only; publish = post publicly on the Page"
+        type: choice
+        options: [dry, publish]
+        default: dry
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reels
+  cancel-in-progress: false
+
+jobs:
+  reel:
+    if: github.event_name == 'workflow_dispatch' || vars.REELS_MODE == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Decide whether this run is today's chosen time
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          IN_SLOT: ${{ inputs.slot }}
+          IN_MODE: ${{ inputs.mode }}
+          VAR_MODE: ${{ vars.REELS_MODE }}
+        run: |
+          day=$(( $(date -u +%s) / 86400 ))
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; echo "slot=$IN_SLOT" >> "$GITHUB_OUTPUT"; echo "mode=$IN_MODE" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          hour=$(echo "$SCHEDULE" | awk '{print $2}')
+          am=(3 5 7); pm=(15 17 19)
+          if [ "$hour" -lt 12 ]; then slot=am; chosen=${am[$(( day % 3 ))]}; else slot=pm; chosen=${pm[$(( (day * 2 + 1) % 3 ))]}; fi
+          if [ "$hour" = "$chosen" ]; then go=true; else go=false; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "slot=$slot" >> "$GITHUB_OUTPUT"; echo "mode=publish" >> "$GITHUB_OUTPUT"
+          echo "run at hour $hour, chosen $chosen for $slot: go=$go"
+
+      - uses: actions/checkout@v4
+        if: steps.plan.outputs.go == 'true'
+      - name: Load the log of posted Reels
+        if: steps.plan.outputs.go == 'true'
+        run: |
+          mkdir -p state
+          if git ls-remote --exit-code --heads origin reels-state >/dev/null 2>&1; then
+            git fetch --depth=1 origin reels-state
+            git show FETCH_HEAD:reels-log.json > state/reels-log.json || echo '{"reels":[]}' > state/reels-log.json
+          else
+            echo '{"reels":[]}' > state/reels-log.json
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.go == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install
+        if: steps.plan.outputs.go == 'true'
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Make the Reel
+        if: steps.plan.outputs.go == 'true'
+        env:
+          REELS_MODE: ${{ steps.plan.outputs.mode }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: node tools/reels-studio/publish-reel.mjs "${{ steps.plan.outputs.slot }}" out state/reels-log.json
+      - name: Keep the dry-run video for one day
+        if: steps.plan.outputs.go == 'true' && steps.plan.outputs.mode == 'dry' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-dry-run
+          path: |
+            out/final.mp4
+            out/caption.txt
+          retention-days: 1
+          if-no-files-found: ignore
+      - name: Save the log
+        if: steps.plan.outputs.go == 'true' && steps.plan.outputs.mode == 'publish' && always()
+        run: |
+          rm -rf /tmp/rs && mkdir /tmp/rs && cd /tmp/rs && git init -q
+          cp "$GITHUB_WORKSPACE/state/reels-log.json" reels-log.json
+          git add reels-log.json
+          git -c user.name="reels-bot" -c user.email="noreply@github.com" commit -q -m "Reels log $(date -u +%F)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/reels-state

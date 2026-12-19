@@ -1,0 +1,463 @@
+/* global window, document, console, process */
+// Reels Studio: template-library demo (internal review only, nothing is published).
+// One engine, many "worlds". Text comes verbatim from the repository dataset, word timing from the
+// Quran Foundation chapter-recitation segments, audio is fetched for the test and deleted afterwards.
+// usage: node tools/reels-studio/demo-templates.mjs <outDir> [templateId ...]
+import { createRequire } from "node:module";
+import { spawn, execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "../..");
+const require = createRequire(path.join(repo, "package.json"));
+const { chromium } = require("playwright");
+
+const PLATE = process.env.PLATE; // optional background video for the `plate` template
+const ALL = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
+const out = path.resolve(process.argv[2] ?? "/tmp/templates");
+const templates = process.argv.slice(3).length ? process.argv.slice(3) : ALL;
+const FPS = 30;
+const W = 1080;
+const H = 1920;
+const PRE = 0.9;
+mkdirSync(out, { recursive: true });
+const work = path.join(out, "work");
+mkdirSync(work, { recursive: true });
+const fail = (msg) => {
+  console.error("QUALITY GATE FAILED: " + msg);
+  process.exit(2);
+};
+
+// 1. canonical text: the verbatim Tanzil file (same reading rule as apps/api/src/reels/tanzil.ts:
+//    only the basmala that Tanzil puts in front of ayah 1 of most surahs is left out)
+const surah = Number(process.env.SURAH ?? 112);
+const FROM = Number(process.env.FROM ?? 1);
+const TO = Number(process.env.TO ?? 999);
+const RECITER = Number(process.env.RECITER ?? 7);
+const RECITERS_AR = {
+  7: "الشيخ مشاري راشد العفاسي",
+  3: "الشيخ عبد الرحمن السديس",
+  10: "الشيخ سعود الشريم",
+  5: "الشيخ هاني الرفاعي",
+  4: "الشيخ أبو بكر الشاطري",
+  6: "الشيخ محمود خليل الحصري",
+  9: "الشيخ محمد صديق المنشاوي",
+  2: "الشيخ عبد الباسط عبد الصمد",
+  97: "الشيخ ياسر الدوسري",
+  161: "الشيخ خليفة الطنيجي",
+};
+if (!RECITERS_AR[RECITER]) throw new Error("unknown reciter " + RECITER);
+const AD = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
+const surahAr = JSON.parse(readFileSync(path.join(repo, "data/surah-names.json"), "utf8")).find(
+  (x) => x.number === surah,
+).nameArabic;
+const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
+const verses = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
+  .split("\n")
+  .filter((l) => l && !l.startsWith("#"))
+  .map((l) => {
+    const [s, a, ...r] = l.split("|");
+    let text = r.join("|");
+    if (a === "1" && s !== "1" && s !== "9") {
+      const w = text.split(" ");
+      if (bare(w[0]) === "بسم" && w.length > 4) text = w.slice(4).join(" ");
+    }
+    return { key: `${s}:${a}`, surah: Number(s), ayah: Number(a), textUthmani: text };
+  })
+  .filter((a) => a.surah === surah && a.ayah >= FROM && a.ayah <= TO);
+if (!verses.length) throw new Error("no ayat in range");
+const rangeLabel =
+  verses.length === 1
+    ? `الآية ${AD(verses[0].ayah)}`
+    : `الآيات ${AD(verses[0].ayah)}–${AD(verses[verses.length - 1].ayah)}`;
+
+// 2. word timing + chapter audio from Quran Foundation (reciter 7, al-Afasy murattal)
+const meta = JSON.parse(
+  execFileSync("curl", [
+    "-sf",
+    `https://api.quran.com/api/v4/chapter_recitations/${RECITER}/${surah}?segments=true`,
+  ]).toString(),
+);
+const stamps = meta.audio_file.timestamps;
+const audioFile = path.join(work, `${RECITER}-${surah}.mp3`);
+if (!existsSync(audioFile)) execFileSync("curl", ["-sf", "-o", audioFile, meta.audio_file.audio_url]);
+const firstStamp = stamps.find((x) => x.verse_key === verses[0].key);
+if (!firstStamp || !firstStamp.segments.length) fail("no word timing for the first ayah");
+const T0 = firstStamp.segments[0][1] - 50; // ms: start 50 ms before the first word
+const timeline = verses.map((v) => {
+  const words = v.textUthmani.split(/\s+/).filter(Boolean); // stray spaces in the dataset are ignored; letters and marks are never touched
+  const st = stamps.find((s) => s.verse_key === v.key);
+  if (!st || st.segments.length !== words.length)
+    fail(`${v.key}: ${words.length} words in the text but ${st ? st.segments.length : 0} timing segments`);
+  const ws = st.segments.map(([i, from, to], k) => {
+    if (i !== k + 1 || to <= from) fail(`${v.key}: bad segment ${JSON.stringify([i, from, to])}`);
+    return { text: words[k], from: PRE + (from - T0) / 1000, to: PRE + (to - T0) / 1000 };
+  });
+  return { key: v.key, text: words.join(" "), start: ws[0].from, end: ws[ws.length - 1].to, words: ws };
+});
+const lastWordEnd = timeline[timeline.length - 1].words.at(-1).to;
+const lastEnd = lastWordEnd + 0.3;
+timeline[timeline.length - 1].end = Math.max(timeline[timeline.length - 1].end, lastEnd);
+const total = Math.ceil((lastEnd + 1.4) * FPS) / FPS;
+const nF = Math.ceil(total * FPS);
+
+// 3. audio: 48 kHz stereo, loudness-normalised, short fades; then envelope and 24-band spectrum per frame
+const mix = path.join(work, "mix.m4a");
+execFileSync("ffmpeg", [
+  "-y",
+  "-v",
+  "error",
+  "-i",
+  audioFile,
+  "-filter_complex",
+  `[0:a]atrim=start=${(T0 / 1000).toFixed(3)}:end=${(T0 / 1000 + (lastEnd - PRE) + 0.05).toFixed(3)},asetpts=PTS-STARTPTS,adelay=${PRE * 1000}|${PRE * 1000},apad=whole_dur=${total},atrim=0:${total},afade=t=in:st=${PRE - 0.05}:d=0.08,afade=t=out:st=${(lastEnd + 0.1).toFixed(2)}:d=0.5,aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11`,
+  "-c:a",
+  "aac",
+  "-b:a",
+  "192k",
+  "-ar",
+  "48000",
+  mix,
+]);
+const raw = execFileSync(
+  "ffmpeg",
+  ["-v", "error", "-i", mix, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+  { maxBuffer: 1 << 28 },
+);
+const pcm = new Int16Array(raw.buffer, raw.byteOffset, Math.floor(raw.byteLength / 2));
+const per = Math.round(8000 / FPS);
+const N = 512;
+const B = 24;
+const hann = Float64Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)));
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (-2 * Math.PI) / len;
+    for (let i = 0; i < n; i += len) {
+      for (let k = 0; k < len / 2; k++) {
+        const wr = Math.cos(ang * k);
+        const wi = Math.sin(ang * k);
+        const a = i + k;
+        const b = a + len / 2;
+        const xr = re[b] * wr - im[b] * wi;
+        const xi = re[b] * wi + im[b] * wr;
+        re[b] = re[a] - xr;
+        im[b] = im[a] - xi;
+        re[a] += xr;
+        im[a] += xi;
+      }
+    }
+  }
+}
+const edges = Array.from({ length: B + 1 }, (_, i) =>
+  Math.round(((80 * Math.pow(3800 / 80, i / B)) / 4000) * (N / 2)),
+);
+let env = [];
+let bands = [];
+for (let f = 0; f < nF; f++) {
+  const a = f * per;
+  let s = 0;
+  for (let j = a; j < Math.min(pcm.length, a + per * 2); j++) s += pcm[j] * pcm[j];
+  env.push(Math.sqrt(s / (per * 2)));
+  const re = new Float64Array(N);
+  const im = new Float64Array(N);
+  for (let j = 0; j < N; j++) re[j] = (pcm[a + j] || 0) * hann[j];
+  fft(re, im);
+  const row = [];
+  for (let b = 0; b < B; b++) {
+    let m = 0;
+    const lo = edges[b];
+    const hi = Math.max(lo + 1, edges[b + 1]);
+    for (let k = lo; k < hi; k++) m += Math.hypot(re[k], im[k]);
+    row.push(m / (hi - lo));
+  }
+  bands.push(row);
+}
+const p95 = (arr) => [...arr].sort((x, y) => x - y)[Math.floor(arr.length * 0.95)] || 1;
+const envRef = p95(env);
+env = env.map((v) => Math.min(1, v / envRef));
+let sm = 0;
+env = env.map((v) => (sm = sm + (v - sm) * (v > sm ? 0.45 : 0.12)));
+const bandRef = Array.from({ length: B }, (_, b) => p95(bands.map((r) => r[b])));
+bands = bands.map((r) => r.map((v, b) => Math.min(1, v / bandRef[b])));
+bands = bands.map((r, f) => r.map((v, b) => bands[Math.max(0, f - 1)][b] * 0.35 + v * 0.65));
+
+// 4. page: one engine, many worlds
+const font = (p) => "file://" + path.join(repo, "node_modules/@fontsource", p);
+const html = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><style>
+@font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
+@font-face{font-family:P;font-weight:400;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2")})}
+@font-face{font-family:P;font-weight:700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2")})}
+@font-face{font-family:I;font-weight:100 900;src:url(${font("../@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")})}
+html,body{margin:0;background:#0a2a24;width:${W}px;height:${H}px;overflow:hidden}
+canvas{position:absolute;left:0;top:0}
+.v{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-family:Q;line-height:2.05;opacity:0;flex-wrap:wrap;column-gap:.32em;align-content:center}
+.w{display:inline-block;will-change:transform}
+.ref{position:absolute;left:0;width:${W}px;text-align:center;font-family:P;font-weight:400;font-size:40px;letter-spacing:2px}
+.cred{position:absolute;left:0;width:${W}px;text-align:center;font-family:P,I}
+.band{position:absolute;left:0;top:1590px;width:${W}px;height:330px;background:#16866C;text-align:center;font-family:P;color:#fff}
+.band .n{font-weight:700;font-size:96px;line-height:1;margin-top:78px}
+.band .u{font-family:I,P;font-weight:400;font-size:40px;margin-top:22px;opacity:.92;direction:ltr}
+</style><body>
+<canvas id="c" width="${W}" height="${H}"></canvas>
+<div class="ref" id="ref"></div>
+<div id="vs"></div>
+<div class="cred" id="reciter" style="top:1400px;font-weight:700;font-size:54px">${RECITERS_AR[RECITER]}</div>
+<div class="cred" id="surahline" style="top:1480px;font-weight:400;font-size:42px">سورة ${surahAr} · ${rangeLabel}</div>
+<div class="band"><div class="n">كنوز المحراب</div><div class="u">kunuzalmihrab.com</div></div>
+<script>
+const P=${JSON.stringify({ timeline, env, bands, total, FPS })};
+const ctx=document.getElementById('c').getContext('2d');
+const W=${W},H=${H};
+const AD=n=>String(n).split('').map(d=>'٠١٢٣٤٥٦٧٨٩'[d]??d).join('');
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>x*x*(3-2*x);
+const lerp=(a,b,k)=>a+(b-a)*k;
+const mixc=(a,b,k)=>a.map((v,i)=>Math.round(lerp(v,b[i],k)));
+function rnd(s){let x=Math.sin(s*127.1)*43758.5453;return x-Math.floor(x)}
+function gold(a){return 'rgba(211,183,122,'+a+')'}
+function col(c,a){return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')'}
+function eAt(t){const f=t*P.FPS;const i=Math.floor(f);const a=P.env[Math.min(i,P.env.length-1)]||0;const b=P.env[Math.min(i+1,P.env.length-1)]||0;return a+(b-a)*(f-i)}
+function bandsAt(t){return P.bands[Math.min(P.bands.length-1,Math.max(0,Math.round(t*P.FPS)))]}
+function archPath(c,inset,by=1280){const k=inset;c.beginPath();c.moveTo(140+k,by);c.lineTo(140+k,760);c.bezierCurveTo(140+k,560+k*.4,380,420+k*.6,540,300+k);c.bezierCurveTo(700,420+k*.6,940-k,560+k*.4,940-k,760);c.lineTo(940-k,by);}
+function star(c,x,y,r,rot){c.beginPath();for(let q=0;q<2;q++){for(let i=0;i<4;i++){const a=rot+q*Math.PI/4+i*Math.PI/2;const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;i?c.lineTo(px,py):c.moveTo(px,py)}c.closePath()}}
+
+// ---- text layer: ayah scenes, word highlight or word reveal
+const vs=document.getElementById('vs');
+P.timeline.forEach((t,i)=>{const d=document.createElement('div');d.className='v';d.id='v'+i;
+ t.words.forEach((w,k)=>{const s=document.createElement('span');s.className='w';s.textContent=w.text;d.appendChild(s)});
+ const L=t.text.length;d.dataset.fs=(L<22?104:L<40?84:74);vs.appendChild(d)});
+let CFG;
+function layout(cfg){CFG=cfg;
+ document.querySelectorAll('.v').forEach(d=>{const b=cfg.box;d.style.left=b.left+'px';d.style.width=b.width+'px';d.style.top=b.top+'px';d.style.height=b.height+'px';d.style.fontSize=(parseFloat(d.dataset.fs)*cfg.fs)+'px'});
+ const r=document.getElementById('ref');r.style.top=cfg.refTop+'px';r.style.color=cfg.accentCss;
+ document.getElementById('reciter').style.color=cfg.reciterCss;document.getElementById('surahline').style.color=cfg.surahCss;}
+function drawText(t){
+ let shown=null;
+ P.timeline.forEach((s,i)=>{const el=document.getElementById('v'+i);
+  const first=i===0,last=i===P.timeline.length-1;
+  const inA=ease(clamp((t-(first?s.start-0.3:s.start-0.02))/(first?0.45:0.2)));
+  const outA=last?1-ease(clamp((t-(s.end+0.25))/0.45)):1-ease(clamp((t-(s.end-0.1))/0.12));
+  const a=Math.min(inA,outA);
+  el.style.opacity=a;el.style.transform='translateY('+((1-inA)*14)+'px)';
+  if(a>0.02)shown=s;
+  const spans=el.children;
+  s.words.forEach((w,k)=>{const sp=spans[k];
+   const spoken=ease(clamp((t-w.from)/0.12));
+   const act=spoken*(1-ease(clamp((t-w.to)/0.22)));
+   if(CFG.mode==='reveal'){
+    const o=ease(clamp((t-w.from+0.05)/0.3));
+    sp.style.opacity=o;sp.style.transform='translateY('+((1-o)*26)+'px) scale('+(0.94+0.06*o+0.05*act)+')';sp.style.filter='blur('+((1-o)*8)+'px)';
+    sp.style.color='rgb('+mixc(CFG.base,CFG.accent,act).join(',')+')';
+   }else{
+    const c0=mixc(CFG.base,CFG.base,0);const dim=lerp(CFG.dim,1,spoken);
+    const c=mixc(c0,CFG.accent,act);sp.style.color='rgba('+c.join(',')+','+dim+')';sp.style.transform='scale('+(1+0.035*act)+')';
+   }});});
+ const r=document.getElementById('ref');r.innerHTML=shown?'<span dir="ltr" style="unicode-bidi:isolate">'+AD(shown.key)+'</span>':'';
+ r.style.opacity=shown?ease(clamp(t/0.6)):0;
+}
+
+// ---- worlds
+const worlds={
+ geometry:{cfg:{mode:'highlight',base:[246,242,233],accent:[227,196,128],dim:.5,fs:1,box:{left:150,width:780,top:560,height:480},refTop:470,accentCss:'#D3B77A',reciterCss:'#D3B77A',surahCss:'#F6F2E9'},
+ draw(t,e){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0b2f28');g.addColorStop(1,'#123F35');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const S=240,off=(t*7)%S;ctx.lineWidth=2.2;
+  for(let j=-1;j<9;j++)for(let i=-1;i<6;i++){const x=i*S+(j%2?S/2:0)+off*.5,y=j*S*.9-off*.3;const d=Math.hypot(x-540,y-800);const a=clamp((d-250)/700,0,1)*.34+.05;
+   ctx.strokeStyle=gold(a);star(ctx,x,y,S*.46,t*0.02);ctx.stroke();ctx.strokeStyle=gold(a*.55);ctx.beginPath();ctx.arc(x,y,S*.2,0,7);ctx.stroke();}
+  let r=ctx.createRadialGradient(540,800,60,540,800,640);r.addColorStop(0,'rgba(9,36,30,0.88)');r.addColorStop(.7,'rgba(9,36,30,0.7)');r.addColorStop(1,'rgba(9,36,30,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);
+  let l=ctx.createRadialGradient(540,820,10,540,820,520);l.addColorStop(0,gold(.10+.26*e));l.addColorStop(1,gold(0));ctx.fillStyle=l;ctx.fillRect(0,0,W,H);
+  ctx.lineWidth=5;ctx.strokeStyle=gold(.85);archPath(ctx,0);ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=gold(.45);archPath(ctx,24);ctx.stroke();}},
+ light:{cfg:{mode:'highlight',base:[246,242,233],accent:[227,196,128],dim:.5,fs:1,box:{left:150,width:780,top:560,height:480},refTop:470,accentCss:'#D3B77A',reciterCss:'#D3B77A',surahCss:'#F6F2E9'},
+ draw(t,e){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a2a24');g.addColorStop(1,'#0f362e');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(let b=0;b<4;b++){const x=540+Math.sin(t*.25+b*1.7)*260,y=760+Math.cos(t*.2+b*2.3)*220,rad=420+b*60;let r=ctx.createRadialGradient(x,y,0,x,y,rad);r.addColorStop(0,gold(.05+.07*e));r.addColorStop(1,gold(0));ctx.fillStyle=r;ctx.fillRect(0,0,W,H);}
+  let l=ctx.createRadialGradient(540,800,0,540,800,700);l.addColorStop(0,gold(.10+.34*e));l.addColorStop(.55,gold(.03+.07*e));l.addColorStop(1,gold(0));ctx.fillStyle=l;ctx.fillRect(0,0,W,H);
+  for(let i=0;i<46;i++){const px=(rnd(i)*W+Math.sin(t*.3+i)*30)%W,py=((rnd(i+99)*H-t*(12+rnd(i+7)*20))%H+H)%H;ctx.fillStyle=gold(.10+.35*rnd(i+5)*(.5+e));ctx.beginPath();ctx.arc(px,py,1.2+rnd(i+3)*2.4,0,7);ctx.fill();}
+  ctx.lineWidth=2.4;ctx.strokeStyle=gold(.55);archPath(ctx,0);ctx.stroke();
+  let v=ctx.createRadialGradient(540,H/2,500,540,H/2,1250);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.45)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}},
+ niche:{cfg:{mode:'highlight',base:[246,242,233],accent:[227,196,128],dim:.5,fs:.82,box:{left:150,width:780,top:560,height:480},refTop:1040,accentCss:'#D3B77A',reciterCss:'#D3B77A',surahCss:'#F6F2E9'},
+ draw(t,e){ctx.fillStyle='#071f1a';ctx.fillRect(0,0,W,H);const cam=1+0.03*(t/P.total);
+  ctx.save();ctx.lineWidth=1.6;for(let i=-2;i<14;i++)for(let j=-2;j<22;j++){const x=i*110+(j%2?55:0),y=j*95;ctx.strokeStyle=gold(.07);ctx.beginPath();ctx.moveTo(x,y-45);ctx.lineTo(x+55,y);ctx.lineTo(x,y+45);ctx.lineTo(x-55,y);ctx.closePath();ctx.stroke();}ctx.restore();
+  const N=5;for(let k=0;k<N;k++){const s=(1-k*0.055)*cam;ctx.save();ctx.translate(540,1280);ctx.scale(s,s);ctx.translate(-540,-1280);
+   const g=ctx.createLinearGradient(0,300,0,1280);g.addColorStop(0,'rgb('+(10+k*6)+','+(46+k*11)+','+(40+k*10)+')');g.addColorStop(1,'rgb('+(8+k*4)+','+(34+k*8)+','+(30+k*7)+')');
+   ctx.fillStyle=g;archPath(ctx,0);ctx.fill();ctx.lineWidth=(5-k*.4)/s;ctx.strokeStyle=gold(.9-k*.1);archPath(ctx,0);ctx.stroke();ctx.restore();}
+  let l=ctx.createRadialGradient(540,760,0,540,760,620);l.addColorStop(0,gold(.10+.40*e));l.addColorStop(.5,gold(.03+.12*e));l.addColorStop(1,gold(0));ctx.fillStyle=l;ctx.fillRect(0,0,W,H);
+  let f=ctx.createLinearGradient(0,1280,0,H);f.addColorStop(0,'rgba(0,0,0,.0)');f.addColorStop(1,'rgba(0,0,0,.6)');ctx.fillStyle=f;ctx.fillRect(0,1280,W,H-1280);
+  let v=ctx.createRadialGradient(540,H/2,420,540,H/2,1250);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.5)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}},
+ dunes:{cfg:{mode:'highlight',base:[250,244,232],accent:[255,222,150],dim:.64,fs:1,box:{left:130,width:820,top:420,height:520},refTop:350,accentCss:'#FFDE96',reciterCss:'#F3D9A4',surahCss:'#F6F2E9'},
+ draw(t,e){const hz=1180;let g=ctx.createLinearGradient(0,0,0,hz+120);g.addColorStop(0,'#081832');g.addColorStop(.45,'#27406b');g.addColorStop(.8,'#b88067');g.addColorStop(1,'#f0c27e');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(let i=0;i<110;i++){const x=rnd(i)*W,y=rnd(i+50)*700;const a=(1-y/700)*(.25+.5*rnd(i+9))*(.6+.4*Math.sin(t*1.4+i));ctx.fillStyle='rgba(255,246,225,'+a+')';ctx.beginPath();ctx.arc(x,y,.8+rnd(i+3)*1.5,0,7);ctx.fill();}
+  let sun=ctx.createRadialGradient(540,hz-30,0,540,hz-30,620);sun.addColorStop(0,'rgba(255,224,160,'+(.55+.25*e)+')');sun.addColorStop(.35,'rgba(255,190,120,'+(.2+.12*e)+')');sun.addColorStop(1,'rgba(255,190,120,0)');ctx.fillStyle=sun;ctx.fillRect(0,0,W,H);
+  for(let c=0;c<7;c++){const cx=((rnd(c)*1500+t*(8+c*3))%1500)-210,cy=300+rnd(c+20)*620,rw=260+rnd(c+30)*220;ctx.save();ctx.translate(cx,cy);ctx.scale(1,.2);let r=ctx.createRadialGradient(0,0,0,0,0,rw);r.addColorStop(0,'rgba(255,225,190,'+(.14+.06*rnd(c+4))+')');r.addColorStop(1,'rgba(255,225,190,0)');ctx.fillStyle=r;ctx.beginPath();ctx.arc(0,0,rw,0,7);ctx.fill();ctx.restore();}
+  const cols=['#8a6470','#654a66','#46385a','#2c2440','#17122a'];
+  for(let k=0;k<5;k++){const base=hz-40+k*85,amp=70+k*26,sp=(4+k*7)*t,ph=k*2.1;ctx.fillStyle=cols[k];ctx.beginPath();ctx.moveTo(0,1700);
+   for(let x=0;x<=W;x+=12){const u=x+sp;const y=base-(Math.sin(u*.0042+ph)*amp*.55+Math.sin(u*.0097+ph*1.7)*amp*.28+Math.sin(u*.0021+ph*.6)*amp*.35);ctx.lineTo(x,y);}
+   ctx.lineTo(W,1700);ctx.closePath();ctx.fill();}
+  let sc=ctx.createRadialGradient(540,680,100,540,680,560);sc.addColorStop(0,'rgba(6,16,34,.38)');sc.addColorStop(1,'rgba(6,16,34,0)');ctx.fillStyle=sc;ctx.fillRect(0,0,W,H);
+  let v=ctx.createRadialGradient(540,H/2,600,540,H/2,1300);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}},
+ night:{cfg:{mode:'highlight',base:[240,244,252],accent:[255,226,160],dim:.5,fs:1,box:{left:130,width:820,top:560,height:480},refTop:470,accentCss:'#F3D9A4',reciterCss:'#F3D9A4',surahCss:'#E8EEF8'},
+ draw(t,e){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#030814');g.addColorStop(.55,'#0a1a3a');g.addColorStop(1,'#0e2a4c');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(let b=0;b<3;b++){const x=300+b*260+Math.sin(t*.12+b)*60,y=620+b*260,rad=520;let r=ctx.createRadialGradient(x,y,0,x,y,rad);r.addColorStop(0,b===1?'rgba(70,120,170,.16)':'rgba(40,90,150,.13)');r.addColorStop(1,'rgba(40,90,150,0)');ctx.fillStyle=r;ctx.fillRect(0,0,W,H);}
+  ctx.save();ctx.translate(540,1900);ctx.rotate(t*0.006);ctx.translate(-540,-1900);
+  for(let i=0;i<260;i++){const x=(rnd(i)*2400)-660,y=(rnd(i+70)*2300)-100;const tw=.55+.45*Math.sin(t*(.8+rnd(i+2)*1.6)+i);const warm=rnd(i+11)>.82;ctx.fillStyle=(warm?'rgba(255,226,170,':'rgba(225,235,255,')+(.35+.55*rnd(i+5))*tw+')';ctx.beginPath();ctx.arc(x,y,.7+rnd(i+3)*1.9,0,7);ctx.fill();}
+  ctx.restore();
+  if(!window.__moon){const c=document.createElement('canvas');c.width=300;c.height=300;const q=c.getContext('2d');q.fillStyle='#f4e7c0';q.beginPath();q.arc(150,150,92,0,7);q.fill();q.globalCompositeOperation='destination-out';q.beginPath();q.arc(188,128,82,0,7);q.fill();window.__moon=c;}
+  let mg=ctx.createRadialGradient(250,300,10,250,300,260);mg.addColorStop(0,'rgba(244,231,192,'+(.20+.10*e)+')');mg.addColorStop(1,'rgba(244,231,192,0)');ctx.fillStyle=mg;ctx.fillRect(0,0,W,H);ctx.drawImage(window.__moon,100,150);
+  let l=ctx.createRadialGradient(540,800,0,540,800,620);l.addColorStop(0,'rgba(120,170,230,'+(.06+.16*e)+')');l.addColorStop(1,'rgba(120,170,230,0)');ctx.fillStyle=l;ctx.fillRect(0,0,W,H);
+  ctx.lineWidth=2;ctx.strokeStyle='rgba(243,217,164,.35)';ctx.beginPath();ctx.moveTo(300,1170);ctx.lineTo(780,1170);ctx.stroke();ctx.fillStyle='rgba(243,217,164,.7)';ctx.save();ctx.translate(540,1170);ctx.rotate(Math.PI/4);ctx.fillRect(-7,-7,14,14);ctx.restore();
+  let v=ctx.createRadialGradient(540,H/2,520,540,H/2,1250);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}},
+ wave:{cfg:{mode:'highlight',base:[246,242,233],accent:[227,196,128],dim:.5,fs:1,box:{left:130,width:820,top:440,height:480},refTop:360,accentCss:'#D3B77A',reciterCss:'#D3B77A',surahCss:'#F6F2E9'},
+ draw(t,e){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#06201b');g.addColorStop(1,'#0c2f27');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(let r=0;r<4;r++){const rad=300+r*150+e*30*(1+r*.3)+((t*18+r*40)%60);ctx.strokeStyle=gold(.10-r*.02);ctx.lineWidth=2;ctx.beginPath();ctx.arc(540,780,rad,0,7);ctx.stroke();}
+  let l=ctx.createRadialGradient(540,780,0,540,780,560);l.addColorStop(0,gold(.08+.22*e));l.addColorStop(1,gold(0));ctx.fillStyle=l;ctx.fillRect(0,0,W,H);
+  const bd=bandsAt(t),n=48,bw=12,gap=7,total=n*(bw+gap)-gap,x0=(W-total)/2,cy=1160;
+  for(let i=0;i<n;i++){const k=i<24?23-i:i-24;const v=bd[k];const hgt=10+v*230;const x=x0+i*(bw+gap);
+   let gr=ctx.createLinearGradient(0,cy-hgt,0,cy+hgt);gr.addColorStop(0,gold(.95));gr.addColorStop(.5,'rgba(244,222,170,1)');gr.addColorStop(1,gold(.95));ctx.fillStyle=gr;
+   ctx.beginPath();ctx.roundRect(x,cy-hgt/2,bw,hgt,6);ctx.fill();
+   ctx.fillStyle=gold(.12);ctx.beginPath();ctx.roundRect(x,cy+hgt/2+18,bw,hgt*.35,6);ctx.fill();}
+  ctx.lineWidth=2;ctx.strokeStyle=gold(.4);ctx.beginPath();ctx.moveTo(x0,1010);ctx.lineTo(x0+total,1010);ctx.stroke();
+  let v=ctx.createRadialGradient(540,H/2,520,540,H/2,1250);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}},
+ minimal:{cfg:{mode:'highlight',base:[18,63,53],accent:[150,106,30],dim:.36,fs:1,box:{left:130,width:820,top:560,height:480},refTop:470,accentCss:'#8E6824',reciterCss:'#8E6824',surahCss:'#123F35'},
+ draw(t,e){let g=ctx.createRadialGradient(540,780,100,540,780,1300);g.addColorStop(0,'#FBF7EC');g.addColorStop(1,'#E9E1CE');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.save();ctx.translate(540,800);ctx.rotate(t*0.015);ctx.lineWidth=2;ctx.strokeStyle='rgba(142,104,36,'+(.07+.03*e)+')';for(let k=0;k<3;k++){star(ctx,0,0,380+k*120,k*.2);ctx.stroke();}ctx.restore();
+  ctx.lineWidth=3;ctx.strokeStyle='rgba(142,104,36,.8)';archPath(ctx,0);ctx.stroke();ctx.lineWidth=1.4;ctx.strokeStyle='rgba(142,104,36,.4)';archPath(ctx,22);ctx.stroke();
+  ctx.fillStyle='rgba(142,104,36,.85)';ctx.save();ctx.translate(540,300);ctx.rotate(Math.PI/4);ctx.fillRect(-9,-9,18,18);ctx.restore();
+  let v=ctx.createRadialGradient(540,H/2,600,540,H/2,1300);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(60,40,10,.12)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}},
+ plate:{cfg:{mode:'highlight',base:[250,244,232],accent:[255,222,150],dim:.64,fs:1,box:{left:130,width:820,top:560,height:480},refTop:470,accentCss:'#FFDE96',reciterCss:'#F3D9A4',surahCss:'#F6F2E9'},
+ draw(t,e){ctx.clearRect(0,0,W,H);let sc=ctx.createRadialGradient(540,800,80,540,800,620);sc.addColorStop(0,'rgba(4,14,12,'+(.50)+')');sc.addColorStop(1,'rgba(4,14,12,0)');ctx.fillStyle=sc;ctx.fillRect(0,0,W,H);let bt=ctx.createLinearGradient(0,1250,0,1590);bt.addColorStop(0,'rgba(4,14,12,0)');bt.addColorStop(1,'rgba(4,14,12,.72)');ctx.fillStyle=bt;ctx.fillRect(0,1250,W,340);let l=ctx.createRadialGradient(540,800,0,540,800,520);l.addColorStop(0,gold(.03+.10*e));l.addColorStop(1,gold(0));ctx.fillStyle=l;ctx.fillRect(0,0,W,H);let v=ctx.createRadialGradient(540,H/2,560,540,H/2,1300);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}},
+ typo:{cfg:{mode:'reveal',base:[246,242,233],accent:[232,200,130],dim:1,fs:1.18,box:{left:70,width:940,top:500,height:640},refTop:410,accentCss:'#D3B77A',reciterCss:'#D3B77A',surahCss:'#F6F2E9'},
+ draw(t,e){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#08110f');g.addColorStop(1,'#10241f');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  ctx.lineWidth=1;for(let i=0;i<14;i++){const x=i*84+(t*3)%84;ctx.strokeStyle=gold(.035);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  let l=ctx.createRadialGradient(540,820,0,540,820,640);l.addColorStop(0,gold(.07+.2*e));l.addColorStop(1,gold(0));ctx.fillStyle=l;ctx.fillRect(0,0,W,H);
+  for(const y of [470,1180]){ctx.strokeStyle=gold(.5);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(190,y);ctx.lineTo(490,y);ctx.moveTo(590,y);ctx.lineTo(890,y);ctx.stroke();ctx.fillStyle=gold(.85);ctx.save();ctx.translate(540,y);ctx.rotate(Math.PI/4);ctx.fillRect(-8,-8,16,16);ctx.restore();}
+  let v=ctx.createRadialGradient(540,H/2,520,540,H/2,1250);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.45)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}}
+};
+let WORLD='geometry';
+window.setWorld=w=>{WORLD=w;layout(worlds[w].cfg);document.body.style.background=w==='plate'?'transparent':'#0a2a24';document.documentElement.style.background=document.body.style.background};
+window.setTime=t=>{
+ worlds[WORLD].draw(t,eAt(t));
+ drawText(t);
+ if(WORLD!=='plate')document.body.style.opacity=ease(clamp(t/0.5))*(1-ease(clamp((t-(P.total-0.5))/0.5)));
+};
+window.drawnText=()=>P.timeline.map((s,i)=>Array.from(document.getElementById('v'+i).children).map(c=>c.textContent).join(' '));
+</script></body></html>`;
+const pageHtml = path.join(work, "index.html");
+writeFileSync(pageHtml, html);
+
+// 5. render
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+await page.goto("file://" + pageHtml);
+await page.evaluate(() => document.fonts.ready);
+
+// quality gate 1: the text that is drawn equals the canonical text, byte for byte
+const drawn = await page.evaluate(() => window.drawnText());
+const sha = (s) => createHash("sha256").update(s, "utf8").digest("hex");
+verses.forEach((v, i) => {
+  if (sha(drawn[i]) !== sha(v.textUthmani.split(/\s+/).filter(Boolean).join(" ")))
+    fail(`${v.key}: drawn text differs from the canonical text`);
+});
+console.log(
+  "text integrity: OK (" +
+    verses.length +
+    " ayat identical to canonical text apart from stray spaces, sha256 " +
+    sha(verses.map((v) => v.textUthmani).join("|")).slice(0, 12) +
+    ")",
+);
+
+for (const id of templates) {
+  const isPlate = id === "plate";
+  if (isPlate && !PLATE) fail("the plate template needs PLATE=<background video>");
+  await page.evaluate((w) => window.setWorld(w), id);
+  await page.evaluate((x) => window.setTime(x), PRE + 10.4);
+  if (!isPlate) await page.screenshot({ path: path.join(out, `${id}.png`) });
+  const mp4 = path.join(out, `${id}.mp4`);
+  const common = ["-r", String(FPS), "-c:a", "copy", "-t", String(total), "-movflags", "+faststart", mp4];
+  const enc = [
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "18",
+    "-pix_fmt",
+    "yuv420p",
+    "-profile:v",
+    "high",
+    "-x264-params",
+    `keyint=${FPS * 2}:min-keyint=${FPS * 2}:scenecut=0`,
+  ];
+  const args = isPlate
+    ? [
+        "-y",
+        "-v",
+        "error",
+        "-stream_loop",
+        "-1",
+        "-i",
+        PLATE,
+        "-f",
+        "image2pipe",
+        "-framerate",
+        String(FPS),
+        "-vcodec",
+        "png",
+        "-i",
+        "-",
+        "-i",
+        mix,
+        "-filter_complex",
+        `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},eq=saturation=0.92:brightness=-0.05[bg];[bg][1:v]overlay=format=auto,fade=t=in:st=0:d=0.5,fade=t=out:st=${(total - 0.5).toFixed(2)}:d=0.5,format=yuv420p[v]`,
+        "-map",
+        "[v]",
+        "-map",
+        "2:a",
+        ...enc,
+        ...common,
+      ]
+    : [
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "image2pipe",
+        "-framerate",
+        String(FPS),
+        "-i",
+        "-",
+        "-i",
+        mix,
+        "-map",
+        "0:v",
+        "-map",
+        "1:a",
+        ...enc,
+        ...common,
+      ];
+  const ff = spawn("ffmpeg", args, { stdio: ["pipe", "inherit", "inherit"] });
+  for (let i = 0; i < nF; i++) {
+    await page.evaluate((x) => window.setTime(x), i / FPS);
+    const buf = isPlate
+      ? await page.screenshot({ type: "png", omitBackground: true })
+      : await page.screenshot({ type: "jpeg", quality: 93 });
+    if (!ff.stdin.write(buf)) await new Promise((r) => ff.stdin.once("drain", r));
+  }
+  ff.stdin.end();
+  await new Promise((r) => ff.on("close", r));
+  console.log("rendered", id, total.toFixed(2) + "s");
+}
+await browser.close();
+// the test audio is not kept
+rmSync(audioFile, { force: true });
+rmSync(mix, { force: true });
