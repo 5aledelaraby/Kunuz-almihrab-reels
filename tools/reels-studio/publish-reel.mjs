@@ -20,9 +20,9 @@ const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1",
 const IS_TREE_SLOT = (x) => x === "z1" || x === "z2";
 const IS_RAMADAN_SLOT = (x) => /^k[1-4]$/.test(x); // Ramadan Reels: scheduled only while the Hijri month is Ramadan (see the workflow)
 const FIXED = {
-  y1: { passage: [41, 30, 31], reciter: "ea:Alafasy_128kbps", template: "night" },
-  y2: { passage: [18, 46, 46], reciter: "ea:MaherAlMuaiqly128kbps", template: "dunes" },
-  y3: { passage: [50, 16, 16], reciter: "ea:Husary_128kbps", template: "geometry" },
+  y1: { passage: [41, 30, 31], reciter: "ea:Alafasy_128kbps", template: "footage" },
+  y2: { passage: [18, 46, 46], reciter: "ea:MaherAlMuaiqly128kbps", template: "footage" },
+  y3: { passage: [50, 16, 16], reciter: "ea:Husary_128kbps", template: "footage" },
 };
 if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2" && !FIXED[slot] && !IS_TREE_SLOT(slot) && !IS_RAMADAN_SLOT(slot)) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
@@ -36,9 +36,9 @@ const key = `${date}:${slot}`;
 const log = (...a) => console.log(`[reels ${key}]`, ...a);
 
 // ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
-// "footage" = real moving clips from config/footage.json behind the recitation (owner decision 2026-12-20: add it to the rotation).
-// It takes every second place so that the drawn templates stay in the mix.
-const TEMPLATES = ["footage", "niche", "footage", "geometry", "footage", "light", "footage", "dunes", "footage", "night", "footage", "wave", "footage", "minimal", "footage", "typo"];
+// Owner decision 2026-12-20: every regular Reel uses the "footage" template (real moving clips from config/footage.json behind the recitation).
+// The older drawn templates stay in demo-templates.mjs but are no longer in the rotation; the flower and tree Reels keep their own design.
+const TEMPLATES = ["footage"];
 const EN_TEMPLATES = TEMPLATES.filter((t) => t !== "wave"); // the wave bars would sit on top of the English text
 const TEST_RECITER = {}; // slot -> reciter id, for A/B tests only (empty in normal use)
 const RECITER_CONFIG = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8"));

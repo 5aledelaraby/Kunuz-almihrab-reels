@@ -119,7 +119,7 @@ Telegram alerts: when a run fails, a step sends a short message (only the link o
 
 ## Footage template (real moving clips)
 
-`footage` is one of the Reel templates and takes every second place in the rotation. It puts real clips (nature, water, sky, animals) behind the recitation: 2 to 5 clips per Reel with a slow push-in and a different transition between each pair, no ornaments. The text, the recitation and the word highlight are the same engine as the other templates. Fixed footer: `kunuzalmihrab.com`, under it the page name with the Facebook mark, and `Designed by KHALED ELARABY`; under the ayah only its number.
+`footage` is the template of every regular Reel (owner decision 2026-12-20; the older drawn templates are still in the code but not in the rotation, flower and tree Reels keep their own design). It puts real clips (nature, water, sky, animals) behind the recitation: 2 to 5 clips per Reel with a slow push-in and a different transition between each pair, no ornaments. The text, the recitation and the word highlight are the same engine as the other templates. Fixed footer: `kunuzalmihrab.com`, under it the page name with the Facebook mark, and `Designed by KHALED ELARABY`; under the ayah only its number.
 
 - `config/footage.json` is the registry: one record per clip (source page, direct file, licence, date checked). Only clips under the Mixkit Stock Video Free License are listed (commercial use allowed, attribution not required; text read 2026-12-20).
 - The clips are not stored in this repository. They are downloaded from Mixkit while a Reel is rendered and deleted afterwards. Do not add video files to the repository.
