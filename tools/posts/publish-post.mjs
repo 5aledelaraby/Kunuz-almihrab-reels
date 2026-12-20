@@ -16,7 +16,7 @@ import { buildQuiz } from "./quiz.mjs";
 const repo = path.resolve(import.meta.dirname, "../..");
 const require = createRequire(path.join(repo, "package.json"));
 const [slot, out, stateFile] = process.argv.slice(2);
-const SLOTS = ["p1", "p2", "p3", "p4", "p5", "i1", "i2", "i3", "t1", "t2", "t3", "t4", "q1", "q2", "q3", "q4", "q5", "r1", "r2"];
+const SLOTS = ["p1", "p2", "p3", "p4", "p5", "i1", "i2", "i3", "t1", "t2", "t3", "t4", "q1", "q2", "q3", "q4", "q5", "r1", "r2", "w1", "w2", "w3", "w4", "w5"];
 if (!SLOTS.includes(slot) || !out || !stateFile) {
   console.error("usage: publish-post.mjs <p1..p5> <outDir> <stateFile>");
   process.exit(2);
@@ -44,7 +44,7 @@ const hijri = hijriOf(dateObj);
 
 
 const QUIZ = ["q1", "q2", "q3", "q4", "q5", "r1", "r2"].includes(slot); // interactive posts: tools/posts/quiz.mjs
-const kind = QUIZ ? "quiz" : ["p1", "p3", "p5", "i1", "i3"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : slot.startsWith("t") ? "link" : "surah";
+const kind = QUIZ ? "quiz" : ["p1", "p3", "p5", "i1", "i3"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : slot.startsWith("t") || slot.startsWith("w") ? "link" : "surah";
 const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
 
 let card; // {title, hook, body, foot}
@@ -112,8 +112,10 @@ if (kind === "quiz") {
 } else if (kind === "link") {
   // a text post that points to one section of the site: the section's own name and the site's own tagline
   const SITE = JSON.parse(readFileSync(path.join(repo, "data/site-sections.json"), "utf8"));
-  const k = Math.floor(n / SLOTS.length) * 4 + ["t1", "t2", "t3", "t4"].indexOf(slot);
-  const sec = SITE.sections[(k * 5) % SITE.sections.length]; // 5 and 17 share no factor: every section in turn
+  // w1..w5: five a day in Arabic, five consecutive sections each day (so none twice on one day and every section in turn), with four wordings
+  const W = slot.startsWith("w");
+  const k = W ? dayNo * 5 + Number(slot.slice(1)) - 1 + 8 : Math.floor(n / SLOTS.length) * 4 + ["t1", "t2", "t3", "t4"].indexOf(slot);
+  const sec = SITE.sections[(W ? k : k * 5) % SITE.sections.length]; // 5 and 17 share no factor: every section in turn
   const lc = LG ? LG.code : "ar";
   const label = sec.label[lc];
   if (!label) throw new Error(`no label for ${sec.href} in ${lc}`);
@@ -122,7 +124,14 @@ if (kind === "quiz") {
   surahNo = 0;
   caption = LG
     ? [`${LG.discover}${label}`, SITE.tagline[lc], url, intlHashtags(LG, n, LG.tags[0])].join("\n\n")
-    : [`جرّبت قسم «${label}» في كنوز المحراب؟`, SITE.tagline.ar, url, "كنوز المحراب · kunuzalmihrab.com", hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #موقع_إسلامي"].join("\n\n");
+    : [
+        [
+          `جرّبت قسم «${label}» في كنوز المحراب؟`,
+          `تعرّف على قسم «${label}» في موقع كنوز المحراب 🌿`,
+          `في كنوز المحراب قسم «${label}»، ادخل واستكشفه 👇`,
+          `من أقسام كنوز المحراب: «${label}»`,
+        ][W ? (dayNo + Number(slot.slice(1))) % 4 : 0],
+        SITE.tagline.ar, url, "كنوز المحراب · kunuzalmihrab.com", hashtags({ n, date: dateObj, h: hijri, isDua: false }) + " #موقع_إسلامي"].join("\n\n");
   card = null;
 } else if (kind === "tafsir") {
   const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")

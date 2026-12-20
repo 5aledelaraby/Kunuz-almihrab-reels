@@ -101,3 +101,7 @@ The workflow asks Node for the Hijri month (Umm al-Qura, Riyadh time). When it i
 ## More passages (2026-12-20)
 
 `QURAN_PASSAGES` 33 to 71, `DUA_PASSAGES` 8 to 30 (Quran verses that are supplications), `SELECTED_PASSAGES` 24 to 41; well-known verses about patience, mercy, repentance, trust in Allah and the Hereafter. The list only names surah:ayah ranges: the text is always taken from the Tanzil file, and a test checks that every listed ayah exists there. 20 surah names were added to `data/surah-names.json` for them. Passages too long for the 90 second limit with a slow reciter are skipped automatically (the next passage is tried).
+
+## Text posts that point to the site, w1..w5 (2026-12-20)
+
+Five a day (about 04:00, 08:00, 11:00, 15:00 and 19:00 UTC, each with the usual 3-hour window), Arabic only. Each is a text post with a link to one section of kunuzalmihrab.com taken from `data/site-sections.json` (name of the section and the site's own tagline), in one of four wordings. The five of a day are consecutive sections, so none repeats on one day and every section comes in turn. To add a section, add it to that file with its labels in every language.
