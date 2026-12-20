@@ -25,7 +25,7 @@ on:
       slot:
         description: "which of the five daily slots (changes which passage, reciter and template come up)"
         type: choice
-        options: [am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, g1, g2, x1, x2, y1, y2, y3, z1, z2, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4, q1, q2, q3, q4, q5, r1, r2, w1, w2, w3, w4, w5, k1, k2, k3, k4]
+        options: [auto, am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, g1, g2, x1, x2, y1, y2, y3, z1, z2, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4, q1, q2, q3, q4, q5, r1, r2, w1, w2, w3, w4, w5, k1, k2, k3, k4]
         default: am
       mode:
         description: "dry = render and check only; publish = post publicly on the Page"
@@ -56,7 +56,7 @@ jobs:
           VAR_MODE: ${{ vars.REELS_MODE }}
         run: |
           day=$(( $(date -u +%s) / 86400 ))
-          if [ "$EVENT" = "workflow_dispatch" ]; then
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$IN_SLOT" != "auto" ]; then
             echo "go=true" >> "$GITHUB_OUTPUT"; echo "slots=$IN_SLOT" >> "$GITHUB_OUTPUT"; echo "mode=$IN_MODE" >> "$GITHUB_OUTPUT"; exit 0
           fi
           hour=$(date -u +%-H)
@@ -92,7 +92,8 @@ jobs:
             console.log(due.slice(0,6).join(" "));
           ')
           if [ -n "$slots" ]; then go=true; else go=false; fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "slots=$slots" >> "$GITHUB_OUTPUT"; echo "mode=publish" >> "$GITHUB_OUTPUT"
+          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "slots=$slots" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "workflow_dispatch" ]; then echo "mode=$IN_MODE" >> "$GITHUB_OUTPUT"; else echo "mode=publish" >> "$GITHUB_OUTPUT"; fi
           echo "hour $hour: slots [$slots] go=$go"
 
       - uses: actions/checkout@v4

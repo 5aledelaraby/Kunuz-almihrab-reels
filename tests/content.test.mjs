@@ -82,7 +82,7 @@ test("hashtags: fixed ones always present, no repeats, different for different p
 
 test("workflow slots, scripts and table agree", () => {
   const wf = readFileSync(path.join(root, ".github/workflows/reels.yml"), "utf8");
-  const options = wf.match(/options: \[(am,[^\]]+)\]/)[1].split(",").map((s) => s.trim());
+  const options = wf.match(/options: \[auto, (am,[^\]]+)\]/)[1].split(",").map((s) => s.trim());
   const table = [...wf.matchAll(/(\w+):\d+:\d+(?=[ "])/g)].map((m) => m[1]);
   const reelSlots = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   const postSlots = readFileSync(path.join(root, "tools/posts/publish-post.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
