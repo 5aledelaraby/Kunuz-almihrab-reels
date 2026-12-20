@@ -126,3 +126,10 @@ Telegram alerts: when a run fails, a step sends a short message (only the link o
 - Most clips are 4K landscape and are cropped to 9:16 from the centre; a few are 1080p vertical.
 - To add a clip: add its record to the registry (the test `footage registry` checks the fields). To remove one: delete its record.
 - Pexels and Pixabay are not used: their APIs need a key and ask for a visible credit link, which conflicts with the no-credit rule for Reels.
+
+### Footage template update (2026-12-20)
+
+- No black frames at the start (the recitation begins at 0.5 s and the picture is on screen from the first frame); the ending fades out over 0.7 s with a shorter silent tail.
+- Larger verse text, an even soft darkening behind it (no round dark patch), the footer unchanged.
+- The clip library grew to 514 Mixkit clips: nature, mosques (aerial, mist, sunset), dark gold Islamic geometry, night sky and stars, aurora, rain. Every clip was looked at before it was added, all under the Mixkit Stock Video Free License. Mosque and geometry clips are 720p (the largest size Mixkit offers for them); the others are 4K.
+- Test hook: `FOOTAGE_IDS=id1,id2,...` renders exactly those clips.

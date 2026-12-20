@@ -23,7 +23,9 @@ const templates = process.argv.slice(3).length ? process.argv.slice(3) : ALL;
 const FPS = 30;
 const W = 1080;
 const H = 1920;
-const PRE = 0.9;
+// the footage template starts the recitation sooner (0.5 s instead of 0.9 s) and keeps a shorter silent tail
+const FOOT = templates.includes("footage");
+const PRE = FOOT ? 0.5 : 0.9;
 mkdirSync(out, { recursive: true });
 const work = path.join(out, "work");
 mkdirSync(work, { recursive: true });
@@ -180,7 +182,7 @@ if (process.env.FLOWER_JSON) {
 const lastWordEnd = timeline[timeline.length - 1].words.at(-1).to;
 const lastEnd = lastWordEnd + 0.3;
 timeline[timeline.length - 1].end = Math.max(timeline[timeline.length - 1].end, lastEnd);
-const total = Math.ceil((lastEnd + 1.4) * FPS) / FPS;
+const total = Math.ceil((lastEnd + (FOOT ? 0.6 : 1.4)) * FPS) / FPS;
 const nF = Math.ceil(total * FPS);
 
 // 3. audio: 48 kHz stereo, loudness-normalised, short fades; then envelope and 24-band spectrum per frame
@@ -537,7 +539,13 @@ const worlds={
   const tw=FL.title;ctx.save();ctx.globalAlpha=clamp(grow*1.5);ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction='rtl';ctx.font='700 40px Q, serif';ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=10;ctx.fillStyle='#F3D58A';ctx.fillText(tw,540,gy+2);ctx.restore();
   let v=ctx.createRadialGradient(540,H/2,560,540,H/2,1300);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}}
 };
-worlds.footage={cfg:worlds.plate.cfg,draw(t,e){worlds.plate.draw(t,e);ctx.fillStyle='rgba(4,14,12,.72)';ctx.fillRect(0,1590,W,H-1590)}};
+worlds.footage={cfg:{...worlds.plate.cfg,fs:1.1,box:{left:90,width:900,top:520,height:500}},draw(t,e){ctx.clearRect(0,0,W,H);
+ // even, soft darkening (no round blotch): a flat veil, a wide horizontal band behind the verse, a gentle vignette, and the footer panel
+ ctx.fillStyle='rgba(4,14,12,.10)';ctx.fillRect(0,0,W,H);
+ let b=ctx.createLinearGradient(0,520,0,1440);b.addColorStop(0,'rgba(4,14,12,0)');b.addColorStop(.5,'rgba(4,14,12,.32)');b.addColorStop(1,'rgba(4,14,12,0)');ctx.fillStyle=b;ctx.fillRect(0,520,W,920);
+ let bt=ctx.createLinearGradient(0,1250,0,1590);bt.addColorStop(0,'rgba(4,14,12,0)');bt.addColorStop(1,'rgba(4,14,12,.72)');ctx.fillStyle=bt;ctx.fillRect(0,1250,W,340);
+ let v=ctx.createRadialGradient(540,H/2,620,540,H/2,1350);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.30)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='rgba(4,14,12,.72)';ctx.fillRect(0,1590,W,H-1590)}};
 let WORLD='geometry';
 const TRANSP=w=>w==='plate'||w==='footage';
 window.setWorld=w=>{WORLD=w;document.body.classList.toggle('lt',!!worlds[w].cfg.lt);layout(worlds[w].cfg);document.body.classList.toggle('ft',w==='footage');document.body.style.background=TRANSP(w)?'transparent':'#0a2a24';document.documentElement.style.background=document.body.style.background};
@@ -581,7 +589,9 @@ for (const id of templates) {
     const count = Math.max(2, Math.min(5, Math.round(total / 9)));
     const files = [];
     const used = [];
-    const cand = pick(reg, seed, Math.min(reg.length, count + 6));
+    let cand = pick(reg, seed, Math.min(reg.length, count + 6));
+    // test hook: FOOTAGE_IDS=id1,id2,... renders exactly those registry clips, in that order
+    if (process.env.FOOTAGE_IDS) cand = process.env.FOOTAGE_IDS.split(",").map((x) => reg.find((c) => c.id === x)).filter(Boolean);
     // every third Reel gets one clip from Pixabay (only when the PIXABAY_API_KEY secret exists); the rest come from the Mixkit registry
     if (seed % 3 === 0) {
       const px = await pixabayClip(seed);
@@ -643,7 +653,7 @@ for (const id of templates) {
         "-i",
         mix,
         "-filter_complex",
-        `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},eq=saturation=0.92:brightness=-0.05[bg];[bg][1:v]overlay=format=auto,fade=t=in:st=0:d=0.5,fade=t=out:st=${(total - 0.5).toFixed(2)}:d=0.5,format=yuv420p[v]`,
+        `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=${FPS},eq=saturation=0.92:brightness=-0.05[bg];[bg][1:v]overlay=format=auto${FOOT ? "" : ",fade=t=in:st=0:d=0.5"},fade=t=out:st=${(total - (FOOT ? 0.7 : 0.5)).toFixed(2)}:d=${FOOT ? 0.7 : 0.5},format=yuv420p[v]`,
         "-map",
         "[v]",
         "-map",
