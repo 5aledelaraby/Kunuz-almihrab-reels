@@ -178,4 +178,8 @@ jobs:
           if [ "$others" != "0" ]; then exit 0; fi
           # after a failed run wait about 40 minutes, so a broken token or outage does not send an email every ten minutes
           if [ "${{ job.status }}" = "success" ]; then sleep $(( 480 + RANDOM % 360 )); else sleep $(( 2200 + RANDOM % 600 )); fi
+          # look again after the wait: a run started by hand meanwhile must not be replaced by this one
+          others=$(gh run list --workflow reels.yml --repo "${{ github.repository }}" --limit 30 --json databaseId,status --jq "[.[] | select(.databaseId != ($RUN_ID|tonumber)) | select(.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\")] | length")
+          echo "other runs after the wait: $others"
+          if [ "$others" != "0" ]; then exit 0; fi
           gh workflow run reels.yml --repo "${{ github.repository }}" -f slot=auto -f mode=publish
