@@ -468,9 +468,17 @@ try {
   );
   entry.status = "finished";
   for (let i = 0; i < 20; i++) {
-    const s =
-      (await jf(`${G}/${videoId}?fields=status`, { headers: { Authorization: `Bearer ${token}` } }, "status"))
-        .status ?? {};
+    // Right after "finish" the video can be unreadable for a moment (HTTP 400, code 100, seen on 2026-12-19 for g1):
+    // that is not a failure, so look again; only after all the tries is the Reel left as "finished-unconfirmed".
+    let s;
+    try {
+      s = (await jf(`${G}/${videoId}?fields=status`, { headers: { Authorization: `Bearer ${token}` } }, "status")).status ?? {};
+    } catch (e) {
+      if (i === 19) throw e;
+      log("status not readable yet, looking again:", String(e.message).slice(0, 120));
+      await new Promise((r) => setTimeout(r, 15000));
+      continue;
+    }
     log(
       "status:",
       JSON.stringify({
