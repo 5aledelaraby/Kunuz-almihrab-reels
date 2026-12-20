@@ -34,6 +34,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: reels
@@ -152,3 +153,17 @@ jobs:
           git add reels-log.json
           git -c user.name="reels-bot" -c user.email="noreply@github.com" commit -q -m "Reels log $(date -u +%F)"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/reels-state
+      # GitHub's own clock fires very rarely, so each run starts the next one itself: it waits 8-14 minutes and then starts
+      # this workflow again (slot auto), if no other run of it is waiting or running (so there is never more than one chain;
+      # the cron line above only restarts the chain if it ever stops). A paused repository (REELS_MODE not publish) stops it.
+      - name: Start the next run
+        if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'auto' && inputs.mode == 'publish')) && vars.REELS_MODE == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          others=$(gh run list --workflow reels.yml --repo "${{ github.repository }}" --limit 30 --json databaseId,status --jq "[.[] | select(.databaseId != ($RUN_ID|tonumber)) | select(.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\")] | length")
+          echo "other runs waiting or running: $others"
+          if [ "$others" != "0" ]; then exit 0; fi
+          sleep $(( 480 + RANDOM % 360 ))
+          gh workflow run reels.yml --repo "${{ github.repository }}" -f slot=auto -f mode=publish
