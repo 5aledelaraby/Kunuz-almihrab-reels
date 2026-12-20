@@ -101,7 +101,7 @@ export async function pixabayClip(seed) {
   if (!key) return null;
   try {
     const q = QUERIES[seed % QUERIES.length];
-    const u = `https://pixabay.com/api/videos/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}&video_type=film&safesearch=true&per_page=40&page=${(Math.floor(seed / QUERIES.length) % 3) + 1}`;
+    const u = `https://pixabay.com/api/videos/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}&video_type=film&category=nature&min_width=1920&safesearch=true&per_page=40&page=${(Math.floor(seed / QUERIES.length) % 3) + 1}`;
     const res = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0" } });
     if (!res.ok) return null;
     const c = pixabayCandidates(await res.json());
