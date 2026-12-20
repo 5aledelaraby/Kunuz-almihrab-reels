@@ -6,7 +6,7 @@ name: Reels
 #   keeps the finished video as an artifact for one day; "publish" posts it publicly.
 # Seventeen Reels a day: five Quran (am, s2, s3, s4, pm), three duas that are Quran verses (d1..d3), two tree Reels (z1, z2: the flower idea as a growing tree),
 # two selected Quran passages (e1, e2), two English Reels (g1, g2: English reading and English text), three "flower" Reels (f1..f3: petals open with words of the passage). Each slot has a three-hour window and one start hour inside it is chosen
-# per day (so times change daily). The job wakes up twice an hour; GitHub often skips wake-ups, so each run makes up to six slots whose chosen hour has passed and that are not in the log yet.
+# per day (so times change daily). The job wakes up four times an hour; GitHub often skips wake-ups, so each run makes ONE slot whose chosen hour has passed and that is not in the log yet.
 # Five picture posts a day (p1..p5): Prophet-story passages (Quran text) and surah facts, posted with the same log.
 # Interactive picture posts (q1..q5, r1, r2, tools/posts/quiz.mjs): complete the ayah, which surah, tajweed of the day, how many ayat,
 # a reciter question (every second day) and, in the evening, the answers (r1 for q1/q2/q4, r2 for q3). Everything comes from the Tanzil file and the Quran Foundation API.
@@ -18,8 +18,7 @@ name: Reels
 
 on:
   schedule:
-    - cron: "17 * * * *"
-    - cron: "47 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       slot:
@@ -68,8 +67,8 @@ jobs:
           if [ "$month" = "9" ]; then table="$table k1:2:36 k2:8:37 k3:12:38 k4:16:39"; fi
           # GitHub runs scheduled jobs far less often than the cron line asks (a few times a day on a quiet repository),
           # so this does not wait for the exact hour: every slot whose chosen hour has already passed today (within the last
-          # ten hours) and is not yet in the log is due. At most six of them (picked at random, so one that keeps failing
-          # cannot block the others) are made per run; a slot already posted is skipped for good by the log.
+          # ten hours) and is not yet in the log is due. Only ONE of them (picked at random, so one that keeps failing
+          # cannot block the others) is made per run, so posts never come in a burst; a slot already posted is skipped for good by the log.
           curl -fsS "https://raw.githubusercontent.com/${{ github.repository }}/reels-state/reels-log.json" -o /tmp/log.json || echo '{"reels":[]}' > /tmp/log.json
           slots=$(TABLE="$table" HOUR="$hour" DAY="$day" node -e '
             const fs=require("fs");
@@ -89,7 +88,7 @@ jobs:
               due.push(name);
             }
             due.sort(()=>Math.random()-0.5);
-            console.log(due.slice(0,6).join(" "));
+            console.log(due.slice(0,1).join(" "));
           ')
           if [ -n "$slots" ]; then go=true; else go=false; fi
           echo "go=$go" >> "$GITHUB_OUTPUT"; echo "slots=$slots" >> "$GITHUB_OUTPUT"

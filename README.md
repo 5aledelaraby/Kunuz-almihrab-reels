@@ -108,6 +108,6 @@ Five a day (about 04:00, 08:00, 11:00, 15:00 and 19:00 UTC, each with the usual 
 
 ## Why the schedule makes up missed slots
 
-GitHub runs scheduled workflows much less often than the cron line asks (on 19-20 Dec 2026 only three scheduled runs happened in about seven hours). So each run no longer waits for an exact hour: it makes up to six slots whose chosen hour has passed (within ten hours) and that are not yet in the log. The log still prevents any slot from being posted twice in one UTC day.
+GitHub runs scheduled workflows much less often than the cron line asks (on 19-20 Dec 2026 only three scheduled runs happened in about seven hours). So each run no longer waits for an exact hour: it makes one slot whose chosen hour has passed (within ten hours) and that are not yet in the log. The log still prevents any slot from being posted twice in one UTC day.
 
-Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` makes the missed slots of that moment (up to six) in one go; run it again for more.
+Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` makes one missed slot.
