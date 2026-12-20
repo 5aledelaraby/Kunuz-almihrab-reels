@@ -28,6 +28,21 @@ export function pick(clips, n, count) {
   return out;
 }
 
+// within one Reel prefer clips of different kinds (nature, mosque, sky, rain ...): greedy, keeps the pick order otherwise
+export function diversify(cands) {
+  const kind = (c) => c.category ?? "nature";
+  const used = new Set();
+  const first = [];
+  const rest = [];
+  for (const c of cands) {
+    if (!used.has(kind(c))) {
+      used.add(kind(c));
+      first.push(c);
+    } else rest.push(c);
+  }
+  return [...first, ...rest];
+}
+
 // download with curl (retries); returns the local path or null
 export function fetchClip(clip, dir) {
   mkdirSync(dir, { recursive: true });

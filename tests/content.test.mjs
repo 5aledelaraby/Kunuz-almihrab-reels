@@ -191,3 +191,12 @@ test("pixabay candidates: long nature clips only, no people or buildings, no key
   assert.deepEqual(c.map((x) => x.id), ["pixabay-1"]);
   assert.equal(c[0].license, "Pixabay Content License");
 });
+
+test("footage: no decorative-pattern clips and diversify prefers different kinds", async () => {
+  const { loadRegistry, diversify } = await import("../tools/reels-studio/footage.mjs");
+  const reg = loadRegistry(root);
+  assert.equal(reg.filter((c) => c.category === "islamic").length, 0);
+  assert.ok(!reg.some((c) => /geometric|arabesque|pattern|ornament/i.test(c.title)));
+  const out = diversify([{ id: "a" }, { id: "b" }, { id: "c", category: "mosque" }, { id: "d", category: "stars" }]);
+  assert.deepEqual(out.map((c) => c.id), ["a", "c", "d", "b"]);
+});
