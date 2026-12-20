@@ -155,6 +155,15 @@ jobs:
           git add reels-log.json
           git -c user.name="reels-bot" -c user.email="noreply@github.com" commit -q -m "Reels log $(date -u +%F)"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/reels-state
+      - name: Tell the owner on Telegram
+        if: failure()
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          # only when both repository secrets exist; the message holds no secret, only the link of the failed run
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "no Telegram secrets; skipping"; exit 0; fi
+          curl -sS --max-time 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=⚠️ كنوز المحراب: فشل تشغيل ${{ github.workflow }} (${{ github.event_name }}). التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -o /dev/null || echo "telegram not reachable"
       # GitHub's own clock fires very rarely, so each run starts the next one itself: it waits 8-14 minutes and then starts
       # this workflow again (slot auto), if no other run of it is waiting or running (so there is never more than one chain;
       # the cron line above only restarts the chain if it ever stops). A paused repository (REELS_MODE not publish) stops it.

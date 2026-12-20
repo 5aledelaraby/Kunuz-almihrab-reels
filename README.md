@@ -113,3 +113,5 @@ GitHub runs scheduled workflows much less often than the cron line asks (on 19-2
 Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` makes one missed slot.
 
 Self-chaining: because GitHub's schedule is unreliable, the last step of a run waits 8-14 minutes and starts the workflow again (slot auto, publish) when no other run is waiting or running, so there is one chain. The cron lines restart it if it stops. Setting REELS_MODE to anything but publish stops it. Actions permission `actions: write` is used for this.
+
+Telegram alerts: when a run fails, a step sends a short message (only the link of the failed run) through a Telegram bot. It needs two repository secrets, TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID (the owner's chat id). Without them the step does nothing.

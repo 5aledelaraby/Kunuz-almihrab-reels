@@ -41,3 +41,12 @@ jobs:
         env:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
         run: node tools/health/check.mjs state/reels-log.json
+      - name: Tell the owner on Telegram
+        if: failure()
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          # only when both repository secrets exist; the message holds no secret, only the link of the failed run
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "no Telegram secrets; skipping"; exit 0; fi
+          curl -sS --max-time 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=⚠️ كنوز المحراب: فشل تشغيل فحص الصحة اليومي (التوكن أو النشر فيه مشكلة). التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -o /dev/null || echo "telegram not reachable"
