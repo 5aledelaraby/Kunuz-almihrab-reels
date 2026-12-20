@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadRegistry, pick, fetchClip, buildBackground } from "./footage.mjs";
+import { loadRegistry, pick, fetchClip, buildBackground, pixabayClip } from "./footage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../..");
@@ -582,6 +582,11 @@ for (const id of templates) {
     const files = [];
     const used = [];
     const cand = pick(reg, seed, Math.min(reg.length, count + 6));
+    // every third Reel gets one clip from Pixabay (only when the PIXABAY_API_KEY secret exists); the rest come from the Mixkit registry
+    if (seed % 3 === 0) {
+      const px = await pixabayClip(seed);
+      if (px) cand.unshift(px);
+    }
     for (const c of cand) {
       if (files.length === count) break;
       const f = fetchClip(c, path.join(work, "footage"));

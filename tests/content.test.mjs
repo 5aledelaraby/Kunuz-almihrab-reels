@@ -176,3 +176,18 @@ test("footage registry: every clip has a source page, a licence, a verification 
   const b = pick(clips, 11, 3).map((c) => c.id);
   assert.equal(a.filter((x) => b.includes(x)).length, 0);
 });
+
+test("pixabay candidates: long nature clips only, no people or buildings, no key needed", async () => {
+  const { pixabayCandidates } = await import("../tools/reels-studio/footage.mjs");
+  const vid = (w) => ({ large: { url: "https://cdn.pixabay.com/x.mp4", width: w } });
+  const c = pixabayCandidates({
+    hits: [
+      { id: 1, duration: 20, pageURL: "https://pixabay.com/videos/a-1/", tags: "waterfall, nature, river", videos: vid(3840) },
+      { id: 2, duration: 20, pageURL: "https://pixabay.com/videos/b-2/", tags: "woman, beach", videos: vid(3840) },
+      { id: 3, duration: 5, pageURL: "https://pixabay.com/videos/c-3/", tags: "sea", videos: vid(3840) },
+      { id: 4, duration: 20, pageURL: "https://pixabay.com/videos/d-4/", tags: "forest, city", videos: vid(3840) },
+    ],
+  });
+  assert.deepEqual(c.map((x) => x.id), ["pixabay-1"]);
+  assert.equal(c[0].license, "Pixabay Content License");
+});

@@ -126,6 +126,7 @@ jobs:
         env:
           REELS_MODE: ${{ steps.plan.outputs.mode }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           REELS_PAGE_ID: ${{ vars.REELS_PAGE_ID }}
         run: |
           fail=0

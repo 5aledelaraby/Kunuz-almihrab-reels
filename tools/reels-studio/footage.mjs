@@ -77,3 +77,36 @@ export function buildBackground(files, total, seed, outFile, FPS = 30) {
   if (r.status !== 0) throw new Error("background build failed: " + String(r.stderr).slice(-500));
   return outFile;
 }
+
+// ---- Pixabay (optional): used only when the repository secret PIXABAY_API_KEY exists. The key is read from the environment and never printed. ----
+// Pixabay videos are royalty-free under the Pixabay Content License. The API asks that results are cached for 24 hours; this runs at most one
+// search per Reel and falls back to the Mixkit registry on any problem.
+const BAD_TAGS = /\b(people|person|man|men|woman|women|girl|boy|child|children|baby|family|couple|face|portrait|model|party|dance|drink|alcohol|beer|wine|bikini|swimsuit|fashion|city|street|traffic|car|building|house|logo|brand|flag|christmas|santa|halloween|church|cross|statue|buddha|temple|pork|bacon|dog|cat|hand|hands|body|yoga|sport|crowd|tourist|surfer|swimmer|diver|boat|ship|road|highway|village|town)\b/i;
+
+export function pixabayCandidates(json) {
+  const hits = Array.isArray(json?.hits) ? json.hits : [];
+  return hits
+    .filter((h) => h.duration >= 8 && h.pageURL && !BAD_TAGS.test(String(h.tags)))
+    .map((h) => {
+      const v = h.videos?.large?.url ? h.videos.large : h.videos?.medium;
+      return v?.url && v.width >= 1280 ? { id: "pixabay-" + h.id, source: "Pixabay", title: String(h.tags), page: h.pageURL, url: v.url, license: "Pixabay Content License", verified: "api" } : null;
+    })
+    .filter(Boolean);
+}
+
+const QUERIES = ["nature landscape", "ocean waves", "forest trees", "mountains clouds", "waterfall", "sunset sky", "flowers", "river", "desert dunes", "stars night sky", "rain leaves", "birds sky"];
+
+export async function pixabayClip(seed) {
+  const key = process.env.PIXABAY_API_KEY;
+  if (!key) return null;
+  try {
+    const q = QUERIES[seed % QUERIES.length];
+    const u = `https://pixabay.com/api/videos/?key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}&video_type=film&safesearch=true&per_page=40&page=${(Math.floor(seed / QUERIES.length) % 3) + 1}`;
+    const res = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0" } });
+    if (!res.ok) return null;
+    const c = pixabayCandidates(await res.json());
+    return c.length ? c[seed % c.length] : null;
+  } catch {
+    return null;
+  }
+}
