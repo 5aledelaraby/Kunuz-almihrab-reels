@@ -79,6 +79,17 @@ const EN = RECITER_CONFIG.english;
 const PASSAGES = FIXED[slot] ? [FIXED[slot].passage] : IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + (SLOTS.indexOf(slot) >= 0 ? SLOTS.indexOf(slot) : 20 + Number(slot.slice(1)));
+// Which passage of its list a slot shows. The slots that draw from one list take consecutive places of it, and each day moves on by
+// the number of those slots: every passage of the list comes up, none twice on one day. (With the plain Reel number some slots could only
+// ever reach a third of their list, because 15 slots a day and 18, 24 or 33 passages share a factor of 3.)
+const PASSAGE_GROUPS = [
+  ["am", "s2", "s3", "s4", "pm", "g1", "g2"], // QURAN_PASSAGES
+  ["d1", "d2", "d3"], // DUA_PASSAGES
+  ["e1", "e2"], // SELECTED_PASSAGES
+  ["f1", "f2", "f3", "z1", "z2"], // FLOWER_PASSAGES, flower and tree Reels
+];
+const GROUP = PASSAGE_GROUPS.find((g) => g.includes(slot));
+const PN = GROUP ? dayNo * GROUP.length + GROUP.indexOf(slot) : n;
 const dateObj = new Date(date + "T12:00:00Z");
 const hijri = hijriOf(dateObj);
 const NAMES = {
@@ -211,7 +222,7 @@ if (IS_TEST) {
   result = { surah: 1, from: 1, to: 1, reciter: 0, template: "audiotest", video, meas };
 }
 for (let attempt = 0; attempt < 6 && !result; attempt++) {
-  const [surah, from, to] = PASSAGES[(n + attempt) % PASSAGES.length];
+  const [surah, from, to] = PASSAGES[(PN + attempt) % PASSAGES.length];
   let reciter = RECITERS[(n * RECITER_STEP + 1 + attempt) % RECITERS.length];
   // A/B tests 2026-12-20 (find out whether the dropouts depend on the reciter or on quiet pauses)
   if (TEST_RECITER[slot]) reciter = TEST_RECITER[slot];
@@ -233,7 +244,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   }
   if (IS_EN) reciter = EN.reader;
   if (FIXED[slot]) reciter = FIXED[slot].reciter;
-  const fp = IS_FLOWER ? FLOWER_PASSAGES[(n + attempt) % FLOWER_PASSAGES.length] : null;
+  const fp = IS_FLOWER ? FLOWER_PASSAGES[(PN + attempt) % FLOWER_PASSAGES.length] : null;
   const tplList = IS_EN ? EN_TEMPLATES : TEMPLATES;
   const template = IS_TREE ? "tree" : IS_FLOWER ? "flower" : FIXED[slot]?.template ?? tplList[(n * 3 + 2 + attempt) % tplList.length];
   let en = null;

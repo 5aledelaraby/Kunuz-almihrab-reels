@@ -9,6 +9,7 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 | `am s2 s3 s4 pm` | Quran Reels (reciter, template and passage rotate) | `tools/reels-studio/publish-reel.mjs` |
 | `d1..d3` | Reels of duas that are Quran verses | same |
 | `e1 e2` | Reels of selected well-known passages | same |
+| `z1 z2` | Tree Reels: the flower idea as a growing tree (a branch for each phrase of the passage). Same passages as the flowers (`FLOWER_PASSAGES`) | same |
 | `f1..f3` | "Flower" Reels: the title in the centre, a petal opens with each phrase of the passage as it is recited. Petal text is always the ayah's own words (never an explanation); list in `FLOWER_PASSAGES` in `tools/shared/content.mjs`, checked by the tests. The reciter is picked so the Reel stays under 80 s | same |
 | `p1 p3 p5` | Picture posts: a Quran passage about a Prophet | `tools/posts/publish-post.mjs` |
 | `p2` | Picture post: facts about a surah | same |
@@ -74,7 +75,7 @@ Facebook covers the top ~270 px and the bottom third of a Reel with its own butt
 
 Dispatch-only, never scheduled: y1 Fussilat 41:30-31 (Alafasy), y2 Al-Kahf 18:46 (Maher Al-Muaiqly), y3 Qaf 50:16 (Husary). Normal Reels with the usual caption, for trying different sheikhs on Facebook. Defined in `FIXED` in `publish-reel.mjs`.
 
-## Tree Reels z1, z2 (2026-12-20)
+## Tree Reels z1, z2 (2026-12-20; scheduled daily from 2026-12-20)
 
 Dispatch-only try-outs of the flower idea as a growing tree (`tree` template in `demo-templates.mjs`): a branch grows for each phrase of the passage, with a cluster of leaves and the phrase at its tip. Same passages, phrases and checks as the flower Reels (every word shown is a word of the ayah). Not scheduled until the owner has seen them.
 
@@ -87,3 +88,7 @@ Everything is computed from the day number, so a question and its answer always 
 - `q5` uses the Arabic reciter names of `config/reciters.json`.
 - Nothing is read from the comments, and the posts never tell people to comment, vote, tag or share: Meta demotes such "engagement bait" (and, when it is repeated, the whole Page). The posts only ask a question; the evening post gives the answers.
 - Change the schedule in the table in `.github/workflows/reels.yml` (`q1:4:27` = name, first hour UTC, index). Remove a slot from the table to stop it.
+
+## Which passage a slot shows
+
+The slots that draw from one list take consecutive places of it and each day moves on by their number (`PASSAGE_GROUPS` in `publish-reel.mjs`): every passage comes up, none twice on one day. Before 2026-12-20 the plain Reel number was used and, since 15 slots a day and lists of 18, 24 or 33 passages share a factor of 3, each flower slot only reached 6 of 18 passages and `e1 e2` never showed 8 of the 24 selected passages. The reciter rotation is unchanged.
