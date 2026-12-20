@@ -6,7 +6,7 @@ name: Reels
 #   keeps the finished video as an artifact for one day; "publish" posts it publicly.
 # Seventeen Reels a day: five Quran (am, s2, s3, s4, pm), three duas that are Quran verses (d1..d3), two tree Reels (z1, z2: the flower idea as a growing tree),
 # two selected Quran passages (e1, e2), two English Reels (g1, g2: English reading and English text), three "flower" Reels (f1..f3: petals open with words of the passage). Each slot has a three-hour window and one start hour inside it is chosen
-# per day (so times change daily). The job wakes up every hour and runs the slots whose chosen hour it is.
+# per day (so times change daily). The job wakes up twice an hour; GitHub often skips wake-ups, so each run makes up to six slots whose chosen hour has passed and that are not in the log yet.
 # Five picture posts a day (p1..p5): Prophet-story passages (Quran text) and surah facts, posted with the same log.
 # Interactive picture posts (q1..q5, r1, r2, tools/posts/quiz.mjs): complete the ayah, which surah, tajweed of the day, how many ayat,
 # a reciter question (every second day) and, in the evening, the answers (r1 for q1/q2/q4, r2 for q3). Everything comes from the Tanzil file and the Quran Foundation API.
@@ -18,7 +18,8 @@ name: Reels
 
 on:
   schedule:
-    - cron: "17 2-22 * * *"
+    - cron: "17 * * * *"
+    - cron: "47 * * * *"
   workflow_dispatch:
     inputs:
       slot:
@@ -43,7 +44,7 @@ jobs:
   reel:
     if: github.event_name == 'workflow_dispatch' || vars.REELS_MODE == 'publish'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 120
     steps:
       - name: Decide whether this run is today's chosen time
         id: plan
@@ -65,18 +66,31 @@ jobs:
           # (iftar is about 15:00-15:30 UTC in Mecca and Cairo in winter). Outside Ramadan these four never run.
           month=$(node -e 'const p=new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn",{month:"numeric",timeZone:"Asia/Riyadh"}).formatToParts(new Date());console.log(p.find((x)=>x.type==="month").value)' 2>/dev/null || echo 0)
           if [ "$month" = "9" ]; then table="$table k1:2:36 k2:8:37 k3:12:38 k4:16:39"; fi
-          slots=""
-          for row in $table; do
-            IFS=: read -r name start idx <<< "$row"
-            # the posts in other languages (i1 i2 i3 t3 t4) come once a week each, on different days
-            case "$name" in i1|i2|i3|t3|t4) [ $(( (day + idx) % 7 )) -eq 0 ] || continue ;; esac
-            # the reciter vote (q5) comes every second day
-            case "$name" in q5) [ $(( (day + idx) % 2 )) -eq 0 ] || continue ;; esac
-            chosen=$(( start + (day + idx) % 3 ))
-            # the next hour too: a delayed schedule still catches up, and a slot already posted today is skipped by the script
-            if [ "$hour" = "$chosen" ] || [ "$hour" = "$(( chosen + 1 ))" ]; then slots="$slots $name"; fi
-          done
-          slots=$(echo $slots)
+          # GitHub runs scheduled jobs far less often than the cron line asks (a few times a day on a quiet repository),
+          # so this does not wait for the exact hour: every slot whose chosen hour has already passed today (within the last
+          # ten hours) and is not yet in the log is due. At most six of them (picked at random, so one that keeps failing
+          # cannot block the others) are made per run; a slot already posted is skipped for good by the log.
+          curl -fsS "https://raw.githubusercontent.com/${{ github.repository }}/reels-state/reels-log.json" -o /tmp/log.json || echo '{"reels":[]}' > /tmp/log.json
+          slots=$(TABLE="$table" HOUR="$hour" DAY="$day" node -e '
+            const fs=require("fs");
+            const log=JSON.parse(fs.readFileSync("/tmp/log.json","utf8")).reels||[];
+            const keys=new Set(log.map((e)=>e.key));
+            const date=new Date().toISOString().slice(0,10);
+            const hour=Number(process.env.HOUR), day=Number(process.env.DAY);
+            const due=[];
+            for (const row of process.env.TABLE.split(" ")) {
+              const [name,start,idx]=row.split(":"); const i=Number(idx);
+              if (["i1","i2","i3","t3","t4"].includes(name) && (day+i)%7!==0) continue;
+              if (name==="q5" && (day+i)%2!==0) continue;
+              const chosen=Number(start)+(day+i)%3;
+              if (hour<chosen || hour>chosen+10) continue;
+              const key=/^(p[1-5]|[itqrw][0-9])$/.test(name)?`post:${date}:${name}`:`${date}:${name}`;
+              if (keys.has(key)) continue;
+              due.push(name);
+            }
+            due.sort(()=>Math.random()-0.5);
+            console.log(due.slice(0,6).join(" "));
+          ')
           if [ -n "$slots" ]; then go=true; else go=false; fi
           echo "go=$go" >> "$GITHUB_OUTPUT"; echo "slots=$slots" >> "$GITHUB_OUTPUT"; echo "mode=publish" >> "$GITHUB_OUTPUT"
           echo "hour $hour: slots [$slots] go=$go"

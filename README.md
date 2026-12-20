@@ -105,3 +105,7 @@ The workflow asks Node for the Hijri month (Umm al-Qura, Riyadh time). When it i
 ## Text posts that point to the site, w1..w5 (2026-12-20)
 
 Five a day (about 04:00, 08:00, 11:00, 15:00 and 19:00 UTC, each with the usual 3-hour window), Arabic only. Each is a text post with a link to one section of kunuzalmihrab.com taken from `data/site-sections.json` (name of the section and the site's own tagline), in one of four wordings. The five of a day are consecutive sections, so none repeats on one day and every section comes in turn. To add a section, add it to that file with its labels in every language.
+
+## Why the schedule makes up missed slots
+
+GitHub runs scheduled workflows much less often than the cron line asks (on 19-20 Dec 2026 only three scheduled runs happened in about seven hours). So each run no longer waits for an exact hour: it makes up to six slots whose chosen hour has passed (within ten hours) and that are not yet in the log. The log still prevents any slot from being posted twice in one UTC day.
