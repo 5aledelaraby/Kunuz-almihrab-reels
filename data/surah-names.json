@@ -12,6 +12,14 @@
   "nameArabic": "آل عمران"
  },
  {
+  "number": 4,
+  "nameArabic": "النساء"
+ },
+ {
+  "number": 6,
+  "nameArabic": "الأنعام"
+ },
+ {
   "number": 7,
   "nameArabic": "الأعراف"
  },
@@ -22,6 +30,10 @@
  {
   "number": 9,
   "nameArabic": "التوبة"
+ },
+ {
+  "number": 10,
+  "nameArabic": "يونس"
  },
  {
   "number": 11,
@@ -92,8 +104,24 @@
   "nameArabic": "العنكبوت"
  },
  {
+  "number": 30,
+  "nameArabic": "الروم"
+ },
+ {
   "number": 31,
   "nameArabic": "لقمان"
+ },
+ {
+  "number": 32,
+  "nameArabic": "السجدة"
+ },
+ {
+  "number": 33,
+  "nameArabic": "الأحزاب"
+ },
+ {
+  "number": 36,
+  "nameArabic": "يس"
  },
  {
   "number": 37,
@@ -116,12 +144,40 @@
   "nameArabic": "الشورى"
  },
  {
+  "number": 44,
+  "nameArabic": "الدخان"
+ },
+ {
+  "number": 46,
+  "nameArabic": "الأحقاف"
+ },
+ {
+  "number": 47,
+  "nameArabic": "محمد"
+ },
+ {
+  "number": 48,
+  "nameArabic": "الفتح"
+ },
+ {
+  "number": 49,
+  "nameArabic": "الحجرات"
+ },
+ {
   "number": 50,
   "nameArabic": "ق"
  },
  {
   "number": 51,
   "nameArabic": "الذاريات"
+ },
+ {
+  "number": 53,
+  "nameArabic": "النجم"
+ },
+ {
+  "number": 54,
+  "nameArabic": "القمر"
  },
  {
   "number": 55,
@@ -144,6 +200,10 @@
   "nameArabic": "الطلاق"
  },
  {
+  "number": 66,
+  "nameArabic": "التحريم"
+ },
+ {
   "number": 67,
   "nameArabic": "الملك"
  },
@@ -152,12 +212,28 @@
   "nameArabic": "نوح"
  },
  {
+  "number": 73,
+  "nameArabic": "المزمل"
+ },
+ {
   "number": 76,
   "nameArabic": "الإنسان"
  },
  {
   "number": 78,
   "nameArabic": "النبإ"
+ },
+ {
+  "number": 79,
+  "nameArabic": "النازعات"
+ },
+ {
+  "number": 81,
+  "nameArabic": "التكوير"
+ },
+ {
+  "number": 82,
+  "nameArabic": "الإنفطار"
  },
  {
   "number": 87,
@@ -194,6 +270,10 @@
  {
   "number": 97,
   "nameArabic": "القدر"
+ },
+ {
+  "number": 98,
+  "nameArabic": "البينة"
  },
  {
   "number": 99,

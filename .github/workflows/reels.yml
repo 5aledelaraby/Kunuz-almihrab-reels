@@ -24,7 +24,7 @@ on:
       slot:
         description: "which of the five daily slots (changes which passage, reciter and template come up)"
         type: choice
-        options: [am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, g1, g2, x1, x2, y1, y2, y3, z1, z2, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4, q1, q2, q3, q4, q5, r1, r2]
+        options: [am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, g1, g2, x1, x2, y1, y2, y3, z1, z2, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4, q1, q2, q3, q4, q5, r1, r2, k1, k2, k3, k4]
         default: am
       mode:
         description: "dry = render and check only; publish = post publicly on the Page"
@@ -61,6 +61,10 @@ jobs:
           hour=$(date -u +%-H)
           # name start-hour window index; the chosen hour of a slot is start + (day + index) % 3
           table="am:3:0 s2:7:1 s3:10:2 s4:14:3 pm:18:4 d1:4:5 d2:11:6 d3:16:7 e1:2:8 e2:6:9 f1:9:10 f2:13:11 f3:17:24 g1:12:25 g2:19:26 p1:1:12 p2:6:13 p3:9:14 p4:13:15 p5:21:16 i1:3:17 i2:12:18 i3:19:19 t1:5:20 t2:8:21 t3:15:22 t4:20:23 q1:4:27 q2:7:28 q3:10:29 q4:13:30 q5:16:31 r1:19:32 r2:20:33 z1:8:34 z2:15:35"
+          # Ramadan (Hijri month 9, Umm al-Qura): four more Reels (RAMADAN_PASSAGES) timed for the pre-dawn meal, the morning, before iftar and after iftar
+          # (iftar is about 15:00-15:30 UTC in Mecca and Cairo in winter). Outside Ramadan these four never run.
+          month=$(node -e 'const p=new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn",{month:"numeric",timeZone:"Asia/Riyadh"}).formatToParts(new Date());console.log(p.find((x)=>x.type==="month").value)' 2>/dev/null || echo 0)
+          if [ "$month" = "9" ]; then table="$table k1:2:36 k2:8:37 k3:12:38 k4:16:39"; fi
           slots=""
           for row in $table; do
             IFS=: read -r name start idx <<< "$row"

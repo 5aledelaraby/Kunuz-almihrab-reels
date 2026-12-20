@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "node:fs";
 import path from "node:path";
-import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES } from "../shared/content.mjs";
+import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMADAN_PASSAGES } from "../shared/content.mjs";
 import { hijriOf, hijriLabel, hashtags, hashtagsEn } from "./hijri.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -18,12 +18,13 @@ const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1",
 // Dispatch-only slots (never scheduled): three Reels for the owner to try on Facebook, 2026-12-20. Each has its own sheikh, a passage
 // from the middle of a surah (all three passages are in the verified lists in shared/content.mjs) and its own template.
 const IS_TREE_SLOT = (x) => x === "z1" || x === "z2";
+const IS_RAMADAN_SLOT = (x) => /^k[1-4]$/.test(x); // Ramadan Reels: scheduled only while the Hijri month is Ramadan (see the workflow)
 const FIXED = {
   y1: { passage: [41, 30, 31], reciter: "ea:Alafasy_128kbps", template: "night" },
   y2: { passage: [18, 46, 46], reciter: "ea:MaherAlMuaiqly128kbps", template: "dunes" },
   y3: { passage: [50, 16, 16], reciter: "ea:Husary_128kbps", template: "geometry" },
 };
-if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2" && !FIXED[slot] && !IS_TREE_SLOT(slot)) || !outArg || !stateArg) {
+if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2" && !FIXED[slot] && !IS_TREE_SLOT(slot) && !IS_RAMADAN_SLOT(slot)) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
   process.exit(1);
 }
@@ -72,13 +73,14 @@ const RECITER_STEP = [5, 11, 7, 3, 1].find((k) => gcd(k, RECITERS.length) === 1)
 
 const IS_TEST = slot === "x1" || slot === "x2"; // diagnostic audio Reels (x1: Quran Foundation reciters, x2: EveryAyah reciters), see audio-test.mjs
 const IS_DUA = slot.startsWith("d");
+const IS_RAMADAN = IS_RAMADAN_SLOT(slot);
 const IS_TREE = slot.startsWith("z"); // z1, z2 (dispatch only): the flower idea as a growing tree
 const IS_FLOWER = slot.startsWith("f") || IS_TREE;
 const IS_EN = slot.startsWith("g"); // English Reel: English reading and English text under the Arabic ayah
 const EN = RECITER_CONFIG.english;
-const PASSAGES = FIXED[slot] ? [FIXED[slot].passage] : IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
+const PASSAGES = FIXED[slot] ? [FIXED[slot].passage] : IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : IS_RAMADAN ? RAMADAN_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
-const n = dayNo * SLOTS.length + (SLOTS.indexOf(slot) >= 0 ? SLOTS.indexOf(slot) : 20 + Number(slot.slice(1)));
+const n = dayNo * SLOTS.length + (SLOTS.indexOf(slot) >= 0 ? SLOTS.indexOf(slot) : 20 + Number(slot.slice(1)) + (IS_RAMADAN ? 5 : 0));
 // Which passage of its list a slot shows. The slots that draw from one list take consecutive places of it, and each day moves on by
 // the number of those slots: every passage of the list comes up, none twice on one day. (With the plain Reel number some slots could only
 // ever reach a third of their list, because 15 slots a day and 18, 24 or 33 passages share a factor of 3.)
@@ -87,6 +89,7 @@ const PASSAGE_GROUPS = [
   ["d1", "d2", "d3"], // DUA_PASSAGES
   ["e1", "e2"], // SELECTED_PASSAGES
   ["f1", "f2", "f3", "z1", "z2"], // FLOWER_PASSAGES, flower and tree Reels
+  ["k1", "k2", "k3", "k4"], // RAMADAN_PASSAGES
 ];
 const GROUP = PASSAGE_GROUPS.find((g) => g.includes(slot));
 const PN = GROUP ? dayNo * GROUP.length + GROUP.indexOf(slot) : n;
@@ -319,6 +322,7 @@ const caption = IS_EN ? captionEn() : IS_TEST
   ? "اختبار صوت داخلي: قرّاء بالترتيب. سيُحذف بعد الفحص.\nبيانات القرآن مقدّمة من Quran Foundation"
   : [
   ...(IS_DUA ? ["دعاء من القرآن الكريم"] : []),
+  ...(IS_RAMADAN ? ["رمضان كريم 🌙"] : []),
   ...(IS_FLOWER ? ["كم صفة من هذه الصفات تجدها في نفسك؟ 🤍"] : []),
   ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
   `سورة ${surahAr} · ${range}`,

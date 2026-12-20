@@ -9,6 +9,7 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 | `am s2 s3 s4 pm` | Quran Reels (reciter, template and passage rotate) | `tools/reels-studio/publish-reel.mjs` |
 | `d1..d3` | Reels of duas that are Quran verses | same |
 | `e1 e2` | Reels of selected well-known passages | same |
+| `k1 k2 k3 k4` | **Ramadan Reels**, only while the Hijri month (Umm al-Qura) is Ramadan: pre-dawn meal, morning, before iftar, after iftar. Passages from `RAMADAN_PASSAGES` (fasting, the night prayer, giving, Laylat al-Qadr). Dispatch any day to try them | same |
 | `z1 z2` | Tree Reels: the flower idea as a growing tree (a branch for each phrase of the passage). Same passages as the flowers (`FLOWER_PASSAGES`) | same |
 | `f1..f3` | "Flower" Reels: the title in the centre, a petal opens with each phrase of the passage as it is recited. Petal text is always the ayah's own words (never an explanation); list in `FLOWER_PASSAGES` in `tools/shared/content.mjs`, checked by the tests. The reciter is picked so the Reel stays under 80 s | same |
 | `p1 p3 p5` | Picture posts: a Quran passage about a Prophet | `tools/posts/publish-post.mjs` |
@@ -92,3 +93,11 @@ Everything is computed from the day number, so a question and its answer always 
 ## Which passage a slot shows
 
 The slots that draw from one list take consecutive places of it and each day moves on by their number (`PASSAGE_GROUPS` in `publish-reel.mjs`): every passage comes up, none twice on one day. Before 2026-12-20 the plain Reel number was used and, since 15 slots a day and lists of 18, 24 or 33 passages share a factor of 3, each flower slot only reached 6 of 18 passages and `e1 e2` never showed 8 of the 24 selected passages. The reciter rotation is unchanged.
+
+## Ramadan table (2026-12-20)
+
+The workflow asks Node for the Hijri month (Umm al-Qura, Riyadh time). When it is 9 (Ramadan 1448 starts about 8-9 February 2027) four more slots join the table: `k1:2` (pre-dawn meal), `k2:8` (morning), `k3:12` (before iftar, about 15:00-15:30 UTC in Mecca and Cairo in winter) and `k4:16` (after iftar), each with the usual 3-hour window. The rest of the schedule is unchanged. The captions say «رمضان كريم 🌙» and the hashtags already add #Ramadan in that month.
+
+## More passages (2026-12-20)
+
+`QURAN_PASSAGES` 33 to 71, `DUA_PASSAGES` 8 to 30 (Quran verses that are supplications), `SELECTED_PASSAGES` 24 to 41; well-known verses about patience, mercy, repentance, trust in Allah and the Hereafter. The list only names surah:ayah ranges: the text is always taken from the Tanzil file, and a test checks that every listed ayah exists there. 20 surah names were added to `data/surah-names.json` for them. Passages too long for the 90 second limit with a slow reciter are skipped automatically (the next passage is tried).

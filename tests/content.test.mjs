@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, PROPHETS, TAFSIR_AYAT } from "../tools/shared/content.mjs";
+import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMADAN_PASSAGES, PROPHETS, TAFSIR_AYAT } from "../tools/shared/content.mjs";
 import { LANGS, intlHashtags } from "../tools/posts/langs.mjs";
 import { hijriOf, hashtags } from "../tools/reels-studio/hijri.mjs";
 import { buildQuiz, markTajweed, loadData } from "../tools/posts/quiz.mjs";
@@ -17,6 +17,7 @@ const all = [
   ...QURAN_PASSAGES.map((p) => ["quran", ...p]),
   ...DUA_PASSAGES.map((p) => ["dua", ...p]),
   ...SELECTED_PASSAGES.map((p) => ["selected", ...p]),
+  ...RAMADAN_PASSAGES.map((p) => ["ramadan", ...p]),
   ...FLOWER_PASSAGES.map((f) => ["flower", f.surah, f.from, f.to]),
   ...PROPHETS.map((p) => ["prophet", p[3], p[4], p[5]]),
   ...TAFSIR_AYAT.map(([s, a]) => ["tafsir", s, a, a]),
@@ -30,11 +31,11 @@ test("every listed ayah exists in the Tanzil file", () => {
 });
 
 test("posts with an Arabic surah name in the frame have that name on file", () => {
-  for (const [kind, s] of all) if (["prophet", "tafsir", "quran", "dua", "selected", "flower"].includes(kind)) assert.ok(names.has(s), `${kind}: no Arabic name for surah ${s}`);
+  for (const [kind, s] of all) if (["prophet", "tafsir", "quran", "dua", "selected", "flower", "ramadan"].includes(kind)) assert.ok(names.has(s), `${kind}: no Arabic name for surah ${s}`);
 });
 
 test("no passage is listed twice inside one list", () => {
-  for (const [nm, list] of [["quran", QURAN_PASSAGES], ["dua", DUA_PASSAGES], ["selected", SELECTED_PASSAGES]]) {
+  for (const [nm, list] of [["quran", QURAN_PASSAGES], ["dua", DUA_PASSAGES], ["selected", SELECTED_PASSAGES], ["ramadan", RAMADAN_PASSAGES]]) {
     const keys = list.map((p) => p.join(":"));
     assert.equal(new Set(keys).size, keys.length, `${nm} has a duplicate`);
   }
@@ -86,9 +87,10 @@ test("workflow slots, scripts and table agree", () => {
   const reelSlots = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   const postSlots = readFileSync(path.join(root, "tools/posts/publish-post.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   // x1 and x2 are the diagnostic audio Reels, y1..y3 the fixed try-out Reels: a dispatch option only, never scheduled.
+  // k1..k4 (Ramadan Reels) are in the table too, but the workflow only adds them while the Hijri month is Ramadan.
   // z1 and z2 (tree Reels) are scheduled but are not in publish-reel's SLOTS list (that list sets the reciter rotation).
-  const scripts = new Set([...reelSlots, ...postSlots, "x1", "x2", "y1", "y2", "y3", "z1", "z2"]);
-  const scheduled = new Set([...reelSlots, ...postSlots, "z1", "z2"]);
+  const scripts = new Set([...reelSlots, ...postSlots, "x1", "x2", "y1", "y2", "y3", "z1", "z2", "k1", "k2", "k3", "k4"]);
+  const scheduled = new Set([...reelSlots, ...postSlots, "z1", "z2", "k1", "k2", "k3", "k4"]);
   assert.deepEqual([...options].sort(), [...scripts].sort(), "dispatch options differ from the scripts' slots");
   assert.deepEqual([...new Set(table)].sort(), [...scheduled].sort(), "the schedule table differs from the scripts' slots");
 });
