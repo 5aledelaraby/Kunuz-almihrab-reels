@@ -25,12 +25,12 @@ on:
         description: "which of the five daily slots (changes which passage, reciter and template come up)"
         type: choice
         options: [auto, am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, g1, g2, x1, x2, y1, y2, y3, z1, z2, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4, q1, q2, q3, q4, q5, r1, r2, w1, w2, w3, w4, w5, k1, k2, k3, k4]
-        default: am
+        default: auto
       mode:
         description: "dry = render and check only; publish = post publicly on the Page"
         type: choice
         options: [dry, publish]
-        default: dry
+        default: publish
 
 permissions:
   contents: write
@@ -70,11 +70,13 @@ jobs:
           # so this does not wait for the exact hour: every slot whose chosen hour has already passed today (within the last
           # ten hours) and is not yet in the log is due. Only ONE of them (picked at random, so one that keeps failing
           # cannot block the others) is made per run, so posts never come in a burst; a slot already posted is skipped for good by the log.
-          curl -fsS "https://raw.githubusercontent.com/${{ github.repository }}/reels-state/reels-log.json" -o /tmp/log.json || echo '{"reels":[]}' > /tmp/log.json
+          rm -rf /tmp/rs0; git clone -q --depth=1 --branch reels-state --single-branch "https://github.com/${{ github.repository }}.git" /tmp/rs0 2>/dev/null && cp /tmp/rs0/reels-log.json /tmp/log.json || echo '{"reels":[]}' > /tmp/log.json
           slots=$(TABLE="$table" HOUR="$hour" DAY="$day" node -e '
             const fs=require("fs");
-            const log=JSON.parse(fs.readFileSync("/tmp/log.json","utf8")).reels||[];
-            const keys=new Set(log.map((e)=>e.key));
+            let log=[]; try { log=JSON.parse(fs.readFileSync("/tmp/log.json","utf8")).reels||[]; } catch {}
+            // done = published or finished on Facebook; a slot that failed three times today is left alone until tomorrow
+            const keys=new Set(log.filter((e)=>e.status==="published"||e.status==="finished-unconfirmed").map((e)=>e.key));
+            const fails={}; for (const e of log) if (e.status==="failed") fails[e.key]=(fails[e.key]||0)+1;
             const date=new Date().toISOString().slice(0,10);
             const hour=Number(process.env.HOUR), day=Number(process.env.DAY);
             const due=[];
@@ -85,7 +87,7 @@ jobs:
               const chosen=Number(start)+(day+i)%3;
               if (hour<chosen || hour>chosen+10) continue;
               const key=/^(p[1-5]|[itqrw][0-9])$/.test(name)?`post:${date}:${name}`:`${date}:${name}`;
-              if (keys.has(key)) continue;
+              if (keys.has(key) || (fails[key]||0)>=3) continue;
               due.push(name);
             }
             due.sort(()=>Math.random()-0.5);
@@ -165,5 +167,6 @@ jobs:
           others=$(gh run list --workflow reels.yml --repo "${{ github.repository }}" --limit 30 --json databaseId,status --jq "[.[] | select(.databaseId != ($RUN_ID|tonumber)) | select(.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\")] | length")
           echo "other runs waiting or running: $others"
           if [ "$others" != "0" ]; then exit 0; fi
-          sleep $(( 480 + RANDOM % 360 ))
+          # after a failed run wait about 40 minutes, so a broken token or outage does not send an email every ten minutes
+          if [ "${{ job.status }}" = "success" ]; then sleep $(( 480 + RANDOM % 360 )); else sleep $(( 2200 + RANDOM % 600 )); fi
           gh workflow run reels.yml --repo "${{ github.repository }}" -f slot=auto -f mode=publish
