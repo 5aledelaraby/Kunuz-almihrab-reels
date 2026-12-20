@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadRegistry, pick, fetchClip, buildBackground } from "./footage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../..");
@@ -322,12 +323,21 @@ canvas{position:absolute;left:0;top:0}
 .lt .brand .bn{background:linear-gradient(#8E6824,#6B4A14);-webkit-background-clip:text;background-clip:text}.lt .topfade{opacity:.25}.lt .botfade{opacity:.2}.lt .hij{text-shadow:none}
 .url .u1{color:#F6D98B}.url .u2{color:#FFFFFF}.url .u3{color:#6FE3C4}
 .cred{position:absolute;left:0;width:${W}px;text-align:center;font-family:P,I}
+.ftr{display:none;position:absolute;left:0;width:${W}px;flex-direction:column;align-items:center;top:1468px;gap:20px}
+.ft .ftr{display:flex}.ft .brand,.ft .hij,.ft .topfade,.ft .botfade,.ft .url{display:none}
+.ftr .pill{display:inline-flex;direction:ltr;font-family:I,P;font-weight:800;font-size:46px;letter-spacing:.5px;padding:8px 36px 10px;border-radius:48px;background:rgba(6,14,24,.5);border:2px solid rgba(255,255,255,.55);color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.ftr .pg{display:flex;align-items:center;gap:14px;direction:rtl;font-family:P;font-weight:400;font-size:30px;color:rgba(255,255,255,.88);text-shadow:0 2px 8px rgba(0,0,0,.7)}
+.ftr .pg svg{width:36px;height:36px}
+.ftr .db{direction:ltr;font-family:I,P;font-weight:500;font-size:21px;letter-spacing:1.6px;color:rgba(255,255,255,.62);text-shadow:0 2px 8px rgba(0,0,0,.7)}
+.ft #ref{display:none!important}
+.ft #surahline{font-size:34px!important;opacity:.92}
 </style><body>
 <canvas id="c" width="${W}" height="${H}"></canvas>
 <div class="botfade"></div><div class="topfade"></div>
 <div class="hij" id="hij">${process.env.HIJRI_LABEL ?? ""}</div>
 <div class="brand"><img src="${LOGO}"><span class="bn">كنوز المحراب</span></div>
 <div class="url"><span class="pill"><span class="u1">kunuz</span><span class="u2">almihrab</span><span class="u3">.com</span></span></div>
+<div class="ftr"><span class="pill">kunuzalmihrab.com</span><span class="pg"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.4 24v-8.6h2.9l.5-3.4h-3.4V9.8c0-.97.4-1.8 1.9-1.8h1.6V5.1c-.3 0-1.3-.1-2.4-.1-2.5 0-4.1 1.5-4.1 4.2v2.7H7.6v3.4h2.8V24z"/></svg><span>كنوز المحراب</span></span><span class="db">Designed by KHALED ELARABY</span></div>
 <div class="ref" id="ref"></div>
 <div id="vs"></div>
 <div class="cred" id="surahline" style="top:1360px;font-weight:400;font-size:48px;text-shadow:0 2px 10px rgba(0,0,0,.7)">${SURAH_LINE || `سورة ${surahAr} · ${rangeLabel}`}</div>
@@ -395,6 +405,7 @@ function drawText(t){
     const c0=mixc(CFG.base,CFG.base,0);const dim=lerp(CFG.dim,1,spoken);
     const c=mixc(c0,CFG.accent,act);sp.style.color='rgba('+c.join(',')+','+dim+')';sp.style.transform='scale('+(1+0.035*act)+')';
    }});});
+ if(document.body.classList.contains('ft')){const sl=document.getElementById('surahline');sl.textContent=shown?(P.tr?'Ayah '+shown.key.split(':')[1]:'الآية '+AD(shown.key.split(':')[1])):'';sl.style.top=(CFG.recTop2||1262)+'px'}
  const r=document.getElementById('ref');r.innerHTML=shown?'<span dir="ltr" style="unicode-bidi:isolate">'+(P.tr?shown.key:AD(shown.key))+'</span>':'';
  r.style.opacity=shown?ease(clamp(t/0.6)):0;
 }
@@ -526,12 +537,14 @@ const worlds={
   const tw=FL.title;ctx.save();ctx.globalAlpha=clamp(grow*1.5);ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction='rtl';ctx.font='700 40px Q, serif';ctx.shadowColor='rgba(0,0,0,.8)';ctx.shadowBlur=10;ctx.fillStyle='#F3D58A';ctx.fillText(tw,540,gy+2);ctx.restore();
   let v=ctx.createRadialGradient(540,H/2,560,540,H/2,1300);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.4)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);}}
 };
+worlds.footage={cfg:worlds.plate.cfg,draw(t,e){worlds.plate.draw(t,e);ctx.fillStyle='rgba(4,14,12,.72)';ctx.fillRect(0,1590,W,H-1590)}};
 let WORLD='geometry';
-window.setWorld=w=>{WORLD=w;document.body.classList.toggle('lt',!!worlds[w].cfg.lt);layout(worlds[w].cfg);document.body.style.background=w==='plate'?'transparent':'#0a2a24';document.documentElement.style.background=document.body.style.background};
+const TRANSP=w=>w==='plate'||w==='footage';
+window.setWorld=w=>{WORLD=w;document.body.classList.toggle('lt',!!worlds[w].cfg.lt);layout(worlds[w].cfg);document.body.classList.toggle('ft',w==='footage');document.body.style.background=TRANSP(w)?'transparent':'#0a2a24';document.documentElement.style.background=document.body.style.background};
 window.setTime=t=>{
  worlds[WORLD].draw(t,eAt(t));
  drawText(t);
- if(WORLD!=='plate')document.body.style.opacity=(1-ease(clamp((t-(P.total-0.5))/0.5)));
+ if(!TRANSP(WORLD))document.body.style.opacity=(1-ease(clamp((t-(P.total-0.5))/0.5)));
 };
 window.drawnText=()=>P.timeline.map((s,i)=>Array.from(document.getElementById('v'+i).children).map(c=>c.textContent).join(' '));
 </script></body></html>`;
@@ -560,8 +573,29 @@ console.log(
 );
 
 for (const id of templates) {
-  const isPlate = id === "plate";
-  if (isPlate && !PLATE) fail("the plate template needs PLATE=<background video>");
+  const isPlate = id === "plate" || id === "footage";
+  let PLATEFILE = PLATE;
+  if (id === "footage") {
+    const reg = loadRegistry(repo);
+    const seed = Number(process.env.FOOTAGE_SEED ?? 0);
+    const count = Math.max(2, Math.min(5, Math.round(total / 9)));
+    const files = [];
+    const used = [];
+    const cand = pick(reg, seed, Math.min(reg.length, count + 6));
+    for (const c of cand) {
+      if (files.length === count) break;
+      const f = fetchClip(c, path.join(work, "footage"));
+      if (f) {
+        files.push(f);
+        used.push(c.id);
+      } else console.error("footage: could not download " + c.id + ", trying another clip");
+    }
+    if (files.length < Math.min(2, reg.length)) fail("footage: fewer than two clips could be downloaded");
+    PLATEFILE = buildBackground(files, total, seed, path.join(work, "footage-bg.mp4"), FPS);
+    writeFileSync(path.join(out, "footage-used.json"), JSON.stringify(used));
+    console.log("footage clips:", used.join(", "));
+  }
+  if (isPlate && !PLATEFILE) fail("the plate template needs PLATE=<background video>");
   await page.evaluate((w) => window.setWorld(w), id);
   if (TR && (await page.evaluate(() => window.TR_OVER)).some(Boolean)) fail(`${id}: the Arabic or English text does not fit the frame`);
   await page.evaluate((x) => window.setTime(x), process.env.STILL_T ? Number(process.env.STILL_T) : PRE + 10.4);
@@ -592,7 +626,7 @@ for (const id of templates) {
         "-stream_loop",
         "-1",
         "-i",
-        PLATE,
+        PLATEFILE,
         "-f",
         "image2pipe",
         "-framerate",

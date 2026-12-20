@@ -159,3 +159,20 @@ test("tajweed colouring only adds tags: the text of the ayah stays the Tanzil te
   assert.equal(markTajweed(text, markup, "iqlab"), null, "a rule that is not in the ayah gives no colouring");
   assert.equal(markTajweed(text + " زيادة", markup, "qalaqah"), null, "texts that differ are refused");
 });
+
+test("footage registry: every clip has a source page, a licence, a verification date and a unique id", async () => {
+  const { loadRegistry, pick } = await import("../tools/reels-studio/footage.mjs");
+  const clips = loadRegistry(root);
+  assert.ok(clips.length >= 6);
+  assert.equal(new Set(clips.map((c) => c.id)).size, clips.length);
+  for (const c of clips) {
+    assert.match(c.license, /Mixkit Stock Video Free License/);
+    assert.match(c.page, /^https:\/\/mixkit\.co\/free-stock-video\//);
+    assert.match(c.url, /^https:\/\/assets\.mixkit\.co\/.+\.mp4$/);
+    assert.match(c.verified, /^\d{4}-\d{2}-\d{2}$/);
+  }
+  // consecutive Reels do not share clips until the library is used up
+  const a = pick(clips, 10, 3).map((c) => c.id);
+  const b = pick(clips, 11, 3).map((c) => c.id);
+  assert.equal(a.filter((x) => b.includes(x)).length, 0);
+});

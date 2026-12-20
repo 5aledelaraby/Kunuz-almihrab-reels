@@ -115,3 +115,14 @@ Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` ma
 Self-chaining: because GitHub's schedule is unreliable, the last step of a run waits 8-14 minutes and starts the workflow again (slot auto, publish) when no other run is waiting or running, so there is one chain. The cron lines restart it if it stops. Setting REELS_MODE to anything but publish stops it. Actions permission `actions: write` is used for this.
 
 Telegram alerts: when a run fails, a step sends a short message (only the link of the failed run) through a Telegram bot. It needs two repository secrets, TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID (the owner's chat id). Without them the step does nothing.
+
+
+## Footage template (real moving clips)
+
+`footage` is one of the Reel templates and takes every second place in the rotation. It puts real clips (nature, water, sky, animals) behind the recitation: 2 to 5 clips per Reel with a slow push-in and a different transition between each pair, no ornaments. The text, the recitation and the word highlight are the same engine as the other templates. Fixed footer: `kunuzalmihrab.com`, under it the page name with the Facebook mark, and `Designed by KHALED ELARABY`; under the ayah only its number.
+
+- `config/footage.json` is the registry: one record per clip (source page, direct file, licence, date checked). Only clips under the Mixkit Stock Video Free License are listed (commercial use allowed, attribution not required; text read 2026-12-20).
+- The clips are not stored in this repository. They are downloaded from Mixkit while a Reel is rendered and deleted afterwards. Do not add video files to the repository.
+- Most clips are 4K landscape and are cropped to 9:16 from the centre; a few are 1080p vertical.
+- To add a clip: add its record to the registry (the test `footage registry` checks the fields). To remove one: delete its record.
+- Pexels and Pixabay are not used: their APIs need a key and ask for a visible credit link, which conflicts with the no-credit rule for Reels.

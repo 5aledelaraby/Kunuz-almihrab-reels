@@ -36,7 +36,9 @@ const key = `${date}:${slot}`;
 const log = (...a) => console.log(`[reels ${key}]`, ...a);
 
 // ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
-const TEMPLATES = ["niche", "geometry", "light", "dunes", "night", "wave", "minimal", "typo"];
+// "footage" = real moving clips from config/footage.json behind the recitation (owner decision 2026-12-20: add it to the rotation).
+// It takes every second place so that the drawn templates stay in the mix.
+const TEMPLATES = ["footage", "niche", "footage", "geometry", "footage", "light", "footage", "dunes", "footage", "night", "footage", "wave", "footage", "minimal", "footage", "typo"];
 const EN_TEMPLATES = TEMPLATES.filter((t) => t !== "wave"); // the wave bars would sit on top of the English text
 const TEST_RECITER = {}; // slot -> reciter id, for A/B tests only (empty in normal use)
 const RECITER_CONFIG = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8"));
@@ -269,6 +271,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     TO: String(to),
     RECITER: String(reciter),
     HIJRI_LABEL: hijriLabel(hijri),
+    FOOTAGE_SEED: String(n),
     // A/B test 2026-12-20: slot d3 uses the alternative encode (linear loudness gain, higher video bitrate)
     ENCODE_B: process.env.ENCODE_B ?? "", // "" normal; "1" two-pass loudness + higher bitrate; "2".."4" faint noise bed (tests only)
     TR_JSON: en ? JSON.stringify(en.tr) : "",
@@ -297,7 +300,9 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     log("streams seen:", st.join(" | "), "| ffmpeg:", sh("ffmpeg", ["-version"]).stdout.split("\n")[0]);
   }
   if (checks.some(([, ok]) => !ok)) continue;
-  result = { surah, from, to, reciter, template, video, meas, en };
+  const usedFile = path.join(dir, "footage-used.json");
+  const clips = template === "footage" && existsSync(usedFile) ? JSON.parse(readFileSync(usedFile, "utf8")) : undefined;
+  result = { surah, from, to, reciter, template, video, meas, en, clips };
 }
 if (!result) {
   console.error("no passage passed the quality gate");
@@ -344,6 +349,7 @@ const entry = {
   to: result.to,
   reciter: result.reciter,
   template: result.template,
+  clips: result.clips,
   loudness: result.meas.loudnessLufs,
   at: new Date().toISOString(),
   status: "rendered",
