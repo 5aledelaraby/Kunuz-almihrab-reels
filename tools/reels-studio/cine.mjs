@@ -1,0 +1,205 @@
+// Renders one Reel: the ayat phrase by phrase with the recitation, over cinematic backgrounds.
+// usage: node cine.mjs <outDir>   env: SURAH FROM TO RECITER("ea:<folder>") FOOTAGE_SEED TR_JSON
+// Writes <outDir>/cine.mp4 and footage-used.json. Quran text comes only from the Tanzil file and is never changed.
+import { createHash } from "node:crypto";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
+import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
+import { themedClips, walk, TRANSITIONS, TEXT_TOPS, MOVES } from "./scenes.mjs";
+import { aiImage } from "./ai-image.mjs";
+
+const repo = path.resolve(import.meta.dirname, "../..");
+const { chromium } = createRequire(path.join(repo, "package.json"))("playwright");
+const out = path.resolve(process.argv[2] ?? "/tmp/cine");
+const work = path.join(out, "work");
+mkdirSync(work, { recursive: true });
+const fail = (m) => { console.error("QUALITY GATE FAILED: " + m); process.exit(2); };
+
+const surah = Number(process.env.SURAH ?? 112), FROM = Number(process.env.FROM ?? 1), TO = Number(process.env.TO ?? 999);
+const reciter = process.env.RECITER ?? "ea:Alafasy_128kbps";
+if (!reciter.startsWith("ea:")) fail("only EveryAyah reciters are supported");
+const folder = reciter.slice(3);
+const seed = Number(process.env.FOOTAGE_SEED ?? 0);
+const TR = process.env.TR_JSON ? JSON.parse(process.env.TR_JSON) : null;
+const PRE = 0.4;
+
+const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
+const verses = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
+  .split("\n").filter((l) => l && !l.startsWith("#")).map((l) => {
+    const [s, a, ...r] = l.split("|");
+    let text = r.join("|");
+    if (a === "1" && s !== "1" && s !== "9") { const w = text.split(" "); if (bare(w[0]) === "بسم" && w.length > 4) text = w.slice(4).join(" "); }
+    return { surah: Number(s), ayah: Number(a), text };
+  }).filter((v) => v.surah === surah && v.ayah >= FROM && v.ayah <= TO);
+if (!verses.length) fail("no ayat in range");
+
+// words: a lone pause mark stays with the word before it
+const wordsOf = (text) => {
+  const w = [];
+  for (const t of text.split(/\s+/).filter(Boolean)) /^[\u06d6-\u06ed]+$/.test(t) && w.length ? (w[w.length - 1] += " " + t) : w.push(t);
+  return w;
+};
+
+// audio and phrases
+const timing = loadTiming(folder, path.join(work, "timing"));
+const probe = (f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString());
+const wavs = [], cards = [];
+let t = PRE;
+for (const v of verses) {
+  const code = String(surah).padStart(3, "0") + String(v.ayah).padStart(3, "0");
+  const mp3 = path.join(work, `${folder.replace(/\W/g, "_")}-${code}.mp3`), wav = mp3.replace(/mp3$/, "wav");
+  if (!existsSync(mp3)) execFileSync("curl", ["-sf", "-m", "120", "-A", "kunuz-reels/1.0", "-o", mp3, `https://everyayah.com/data/${folder}/${code}.mp3`]);
+  // cut the silence at both ends, keeping a little; the lead that was cut is taken off the word times
+  const sd = spawnSync("ffmpeg", ["-v", "info", "-nostats", "-i", mp3, "-af", "silencedetect=n=-55dB:d=0.1", "-f", "null", "-"], { encoding: "utf8" }).stderr;
+  const lead = /silence_start: -?0(\.0\d*)?\s[\s\S]*?silence_end: ([\d.]+)/.exec(sd);
+  const cut = lead ? Math.max(0, Number(lead[2]) - 0.08) : 0;
+  execFileSync("ffmpeg", ["-y", "-v", "error", "-i", mp3, "-ac", "2", "-ar", "48000", "-af",
+    `atrim=start=${cut},asetpts=PTS-STARTPTS,areverse,silenceremove=start_periods=1:start_threshold=-55dB:start_silence=0.12,areverse`, wav]);
+  const d = probe(wav);
+  const words = wordsOf(v.text);
+  const segs = segmentsFor(timing, surah, v.ayah, words.length);
+  if (!segs) console.log(`${surah}:${v.ayah}: no word timing for this recitation; the ayah shows whole`);
+  const list = segs && !TR ? phrases(words, segs) : [{ a: 0, z: words.length, from: cut, to: cut + d }];
+  for (const p of list) cards.push({ ayah: v.ayah, text: words.slice(p.a, p.z).join(" "), start: t + Math.max(0, p.from - cut),
+    en: TR?.find((x) => x.key === `${surah}:${v.ayah}`)?.text });
+  wavs.push(wav);
+  t += d;
+}
+const total = +(t + 0.8).toFixed(2);
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+if (sha(cards.map((c) => c.text).join(" ")) !== sha(verses.flatMap((v) => wordsOf(v.text)).join(" "))) fail("drawn text differs from the canonical text");
+console.log("text integrity: OK");
+
+// text layers
+const n = cards.length;
+const top = TR ? 560 : TEXT_TOPS[seed % TEXT_TOPS.length];
+const font = (p) => "file://" + path.join(repo, "node_modules/@fontsource", p);
+const AD = (x) => String(x).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const css = `@font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
+@font-face{font-family:P;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2")})}
+@font-face{font-family:I;src:url(${font("../@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")})}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden}body{position:relative;color:#fff}
+.sh{position:absolute;left:-120px;width:1320px;top:${top - 40}px;height:${TR ? 900 : 560}px;background:radial-gradient(closest-side,rgba(0,0,0,.55),rgba(0,0,0,0))}
+.box{position:absolute;left:70px;width:940px;top:${top}px;height:480px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+text-shadow:0 0 6px rgba(0,0,0,.95),0 2px 10px rgba(0,0,0,.95),0 0 30px rgba(0,0,0,.8)}
+.v{font-family:Q;line-height:2.1;max-width:940px;-webkit-text-stroke:1px #fff}.n{font-family:P;font-size:30px;opacity:.85;margin-top:14px}
+.en{font-family:I,sans-serif;font-size:42px;line-height:1.4;direction:ltr;margin-top:30px}
+.f{position:absolute;left:0;width:1080px;top:1500px;display:flex;flex-direction:column;align-items:center;gap:12px;font-family:P,sans-serif;text-shadow:0 2px 8px rgba(0,0,0,.9);opacity:.85}`;
+const fb = `<svg width="34" height="34" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.4 24v-8.6h2.9l.5-3.4h-3.4V9.8c0-.97.4-1.8 1.9-1.8h1.6V5.1c-.3 0-1.3-.1-2.4-.1-2.5 0-4.1 1.5-4.1 4.2v2.7H7.6v3.4h2.8V24z"/></svg>`;
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
+async function shot(body, file) {
+  const html = path.join(work, "page.html");
+  writeFileSync(html, `<!doctype html><html dir="rtl"><meta charset="utf-8"><style>${css}</style><body>${body}</body></html>`);
+  await page.goto("file://" + html);
+  await page.evaluate(async () => { await Promise.all([document.fonts.load("74px Q", "ب"), document.fonts.load("30px P", "ب")]); await document.fonts.ready; });
+  // shrink long text until it fits its box
+  await page.evaluate((en) => {
+    const b = document.querySelector(".box"), v = document.querySelector(".v"), e = document.querySelector(".en");
+    if (!v) return;
+    let s = en ? 62 : 74, es = 42;
+    v.style.fontSize = s + "px";
+    // one line when it fits; otherwise balanced lines, with each bracket kept on the line of its word
+    v.style.whiteSpace = "nowrap";
+    v.style.width = "max-content";
+    v.style.maxWidth = "none";
+    while (v.offsetWidth > 940 && s > 56) v.style.fontSize = (s -= 2) + "px";
+    if (v.offsetWidth > 940) {
+      v.style.width = "auto";
+      v.style.whiteSpace = "normal";
+      v.style.textWrap = "balance";
+      v.style.maxWidth = "940px";
+      const w = v.textContent.split(" ");
+      v.innerHTML = w.map((x, i) => (i === 0 || i === w.length - 1 ? `<span style="white-space:nowrap">${x}</span>` : x)).join(" ");
+    }
+    while (b.scrollHeight > b.clientHeight && s > 34) { v.style.fontSize = (s -= 3) + "px"; if (e && es > 28) e.style.fontSize = (es -= 2) + "px"; }
+  }, !!TR);
+  await page.screenshot({ path: file, omitBackground: true });
+}
+for (const [i, c] of cards.entries())
+  await shot(`<div class="sh"></div><div class="box"><div class="v">﴿${esc(c.text)}﴾</div>${c.en ? `<div class="en">${esc(c.en)}</div>` : ""}<div class="n">${c.en ? "Ayah " + c.ayah : "الآية " + AD(c.ayah)}</div></div>`, path.join(work, `t${i}.png`));
+await shot(`<div class="f"><div style="direction:ltr;font-size:36px">kunuzalmihrab.com</div><div style="display:flex;gap:12px;align-items:center;font-size:28px">${fb}<span>كنوز المحراب</span></div><div style="direction:ltr;font-size:19px;letter-spacing:1.5px;opacity:.7">Designed by KHALED ELARABY</div></div>`, path.join(work, "footer.png"));
+await browser.close();
+
+// scenes: a new background with a new phrase, but never faster than every 3.5 s
+const X = 0.8;
+const cuts = [0];
+for (const c of cards.slice(1)) if (c.start - cuts.at(-1) >= 3.5 && total - c.start >= 3) cuts.push(+(c.start - 0.1).toFixed(2));
+// a very long phrase still gets a change of picture
+for (let i = 0; i < cuts.length; i++) { const end = cuts[i + 1] ?? total; if (end - cuts[i] > 11) cuts.splice(i + 1, 0, +(cuts[i] + (end - cuts[i]) / 2).toFixed(2)); }
+cuts.push(total);
+const N = cuts.length - 1;
+
+const themes = themedClips(loadRegistry(repo));
+const theme = themes[seed % themes.length];
+const turn = Math.floor(seed / themes.length);
+const scenes = [];
+const used = [];
+if (seed % 2 === 0) {
+  for (let i = 0; i < Math.min(N, 4); i++) {
+    const f = await aiImage(theme.prompt, path.join(work, `ai${i}.jpg`), seed * 10 + i);
+    if (!f) break;
+    scenes.push({ file: f, still: true });
+  }
+  if (scenes.length) used.push("ai:" + theme.name);
+}
+if (!scenes.length) {
+  const cand = walk(theme.clips, turn, N + 3);
+  if (seed % 3 === 0) { const px = await pixabayClip(seed); if (px) cand.unshift(px); }
+  for (const c of cand) {
+    if (scenes.length === N) break;
+    const f = fetchClip(c, path.join(work, "footage"));
+    if (f) { scenes.push({ file: f }); used.push(c.id); }
+  }
+}
+if (!scenes.length) fail("no background could be made");
+const transition = TRANSITIONS[seed % TRANSITIONS.length];
+console.log(`theme ${theme.name}, transition ${transition}, ${N} scenes, ${n} phrases`);
+writeFileSync(path.join(out, "footage-used.json"), JSON.stringify(used));
+
+const args = ["-y", "-v", "error"];
+const F = [];
+const len = (i) => cuts[i + 1] - cuts[i] + (i < N - 1 ? X : 0);
+for (let i = 0; i < N; i++) {
+  const s = scenes[i % scenes.length];
+  args.push(...(s.still ? ["-loop", "1", "-framerate", "30"] : ["-stream_loop", "-1"]), "-t", (len(i) + 0.5).toFixed(2), "-i", s.file);
+}
+for (let i = 0; i < n; i++) args.push("-i", path.join(work, `t${i}.png`));
+args.push("-i", path.join(work, "footer.png"));
+for (let i = 0; i < N; i++) {
+  const L = len(i).toFixed(2), p = `min(t/${L},1)`, move = MOVES[(seed + i) % MOVES.length];
+  const amount = scenes[i % scenes.length].still ? 0.22 : 0.1;
+  const z = move === "out" ? `${1 + amount}-${amount}*${p}` : move === "in" ? `1+${amount}*${p}` : `${1 + amount}`;
+  const x = move === "left" ? `(iw-1080)*(1-${p})` : move === "right" ? `(iw-1080)*${p}` : "(iw-1080)/2";
+  const y = move === "up" ? `(ih-1920)*(1-${p})` : "(ih-1920)/2";
+  F.push(`[${i}:v]fps=30,trim=duration=${L},setpts=PTS-STARTPTS,crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=1080:1920,` +
+    `scale=w='trunc(540*(${z}))*2':h='trunc(960*(${z}))*2':eval=frame,crop=1080:1920:x='${x}':y='${y}',eq=brightness=-0.07:saturation=1.08:contrast=1.04,format=yuv420p,setsar=1,settb=AVTB[c${i}]`);
+}
+let last = "c0";
+for (let i = 1; i < N; i++) {
+  F.push(`[${last}][c${i}]xfade=transition=${transition}:duration=${X}:offset=${(cuts[i] - X / 2).toFixed(2)}[x${i}]`);
+  last = "x" + i;
+}
+cards.forEach((c, i) => {
+  const a = i ? c.start - 0.1 : 0.15, b = i < n - 1 ? cards[i + 1].start - 0.1 : total - 0.1;
+  const d = Math.min(0.3, (b - a) / 3);
+  F.push(`[${N + i}:v]loop=loop=-1:size=1,fps=30,trim=duration=${total},format=rgba,fade=t=in:st=${a.toFixed(2)}:d=${d.toFixed(2)}:alpha=1,fade=t=out:st=${(b - d).toFixed(2)}:d=${d.toFixed(2)}:alpha=1[t${i}]`);
+  F.push(`[${last}][t${i}]overlay=enable='between(t,${a.toFixed(2)},${b.toFixed(2)})'[o${i}]`);
+  last = "o" + i;
+});
+F.push(`[${last}][${N + n}:v]overlay,fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6,format=yuv420p[v]`);
+// loudness: join the recitation, measure it, then one constant gain to -16 LUFS and a gentle limiter
+const joined = path.join(work, "joined.wav"), list = path.join(work, "list.txt");
+writeFileSync(list, wavs.map((w) => `file '${w}'`).join("\n"));
+execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list, "-af", `adelay=${PRE * 1000}|${PRE * 1000},apad,atrim=0:${total}`, joined]);
+const meter = spawnSync("ffmpeg", ["-v", "info", "-nostats", "-i", joined, "-af", "ebur128", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 26 }).stderr;
+const lufs = Number([...meter.matchAll(/I:\s+(-?[\d.]+) LUFS/g)].at(-1)?.[1]);
+if (!Number.isFinite(lufs)) fail("loudness could not be measured");
+args.push("-i", joined);
+F.push(`[${N + n + 1}:a]volume=${(-15.8 - lufs).toFixed(2)}dB,alimiter=limit=0.7:level=false,aresample=48000[a]`);
+execFileSync("ffmpeg", [...args, "-filter_complex", F.join(";"), "-map", "[v]", "-map", "[a]", "-t", String(total), "-r", "30", "-c:v", "libx264", "-preset", "veryfast",
+  "-crf", "21", "-maxrate", "12M", "-bufsize", "24M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", path.join(out, "cine.mp4")], { stdio: "inherit" });

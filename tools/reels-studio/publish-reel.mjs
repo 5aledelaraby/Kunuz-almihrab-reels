@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "node:fs";
 import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMADAN_PASSAGES } from "../shared/content.mjs";
-import { hijriOf, hijriLabel, hashtags, hashtagsEn } from "./hijri.mjs";
+import { hijriOf, hashtags, hashtagsEn } from "./hijri.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
@@ -20,9 +20,9 @@ const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1",
 const IS_TREE_SLOT = (x) => x === "z1" || x === "z2";
 const IS_RAMADAN_SLOT = (x) => /^k[1-4]$/.test(x); // Ramadan Reels: scheduled only while the Hijri month is Ramadan (see the workflow)
 const FIXED = {
-  y1: { passage: [41, 30, 31], reciter: "ea:Alafasy_128kbps", template: "footage" },
-  y2: { passage: [18, 46, 46], reciter: "ea:MaherAlMuaiqly128kbps", template: "footage" },
-  y3: { passage: [50, 16, 16], reciter: "ea:Husary_128kbps", template: "footage" },
+  y1: { passage: [41, 30, 31], reciter: "ea:Alafasy_128kbps", template: "cine" },
+  y2: { passage: [18, 46, 46], reciter: "ea:MaherAlMuaiqly128kbps", template: "cine" },
+  y3: { passage: [50, 16, 16], reciter: "ea:Husary_128kbps", template: "cine" },
 };
 if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2" && !FIXED[slot] && !IS_TREE_SLOT(slot) && !IS_RAMADAN_SLOT(slot)) || !outArg || !stateArg) {
   console.error("usage: node publish-reel.mjs <am|s2|s3|s4|pm> <outDir> <stateFile>");
@@ -36,10 +36,7 @@ const key = `${date}:${slot}`;
 const log = (...a) => console.log(`[reels ${key}]`, ...a);
 
 // ---- rotation pool (owner decision 2026-12-19: all templates, all catalogue reciters) ----
-// Owner decision 2026-12-20: every regular Reel uses the "footage" template (real moving clips from config/footage.json behind the recitation).
-// The older drawn templates stay in demo-templates.mjs but are no longer in the rotation; the flower and tree Reels keep their own design.
-const TEMPLATES = ["footage"];
-const EN_TEMPLATES = TEMPLATES.filter((t) => t !== "wave"); // the wave bars would sit on top of the English text
+// Owner decision 2026-12-21: every Reel is rendered by cine.mjs (theme, transition, text position and camera move change per Reel).
 const TEST_RECITER = {}; // slot -> reciter id, for A/B tests only (empty in normal use)
 const RECITER_CONFIG = JSON.parse(readFileSync(path.join(repo, "config/reciters.json"), "utf8"));
 // config.weights favours some reciters (default weight 1). A smooth weighted round robin spreads the favoured ones
@@ -76,8 +73,7 @@ const RECITER_STEP = [5, 11, 7, 3, 1].find((k) => gcd(k, RECITERS.length) === 1)
 const IS_TEST = slot === "x1" || slot === "x2"; // diagnostic audio Reels (x1: Quran Foundation reciters, x2: EveryAyah reciters), see audio-test.mjs
 const IS_DUA = slot.startsWith("d");
 const IS_RAMADAN = IS_RAMADAN_SLOT(slot);
-const IS_TREE = slot.startsWith("z"); // z1, z2 (dispatch only): the flower idea as a growing tree
-const IS_FLOWER = slot.startsWith("f") || IS_TREE;
+const IS_FLOWER = slot.startsWith("f") || slot.startsWith("z"); // these slots keep their own passage list
 const IS_EN = slot.startsWith("g"); // English Reel: English reading and English text under the Arabic ayah
 const EN = RECITER_CONFIG.english;
 const PASSAGES = FIXED[slot] ? [FIXED[slot].passage] : IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : IS_RAMADAN ? RAMADAN_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
@@ -231,27 +227,9 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   let reciter = RECITERS[(n * RECITER_STEP + 1 + attempt) % RECITERS.length];
   // A/B tests 2026-12-20 (find out whether the dropouts depend on the reciter or on quiet pauses)
   if (TEST_RECITER[slot]) reciter = TEST_RECITER[slot];
-  if (IS_FLOWER) {
-    // A flower Reel must stay under the 90 s limit: take the first reciter in the rotation whose recitation of the
-    // passage is short enough (timings from Quran.com), and keep the rotation's choice if none can be measured.
-    for (let k = 0; k < RECITERS.length; k++) {
-      const cand = RECITERS[(n * RECITER_STEP + 1 + attempt + k) % RECITERS.length];
-      if (String(cand).startsWith("ea:")) { reciter = cand; break; } // EveryAyah: no timings to measure here; the duration gate decides
-      try {
-        const j = await (await fetch(`https://api.quran.com/api/v4/chapter_recitations/${cand}/${surah}`)).json();
-        const v = j.audio_file.timestamps.filter((t) => {
-          const a = Number(t.verse_key.split(":")[1]);
-          return a >= from && a <= to;
-        });
-        if ((v.at(-1).timestamp_to - v[0].timestamp_from) / 1000 <= 80) { reciter = cand; break; }
-      } catch { break; }
-    }
-  }
   if (IS_EN) reciter = EN.reader;
   if (FIXED[slot]) reciter = FIXED[slot].reciter;
-  const fp = IS_FLOWER ? FLOWER_PASSAGES[(PN + attempt) % FLOWER_PASSAGES.length] : null;
-  const tplList = IS_EN ? EN_TEMPLATES : TEMPLATES;
-  const template = IS_TREE ? "tree" : IS_FLOWER ? "flower" : FIXED[slot]?.template ?? tplList[(n * 3 + 2 + attempt) % tplList.length];
+  const template = "cine";
   let en = null;
   if (IS_EN) {
     try {
@@ -265,18 +243,13 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   log(`plan: ${surah}:${from}-${to}, reciter ${reciter}, template ${template}`);
-  const r = sh("node", [path.join(repo, "tools/reels-studio/demo-templates.mjs"), dir, template], {
+  const r = sh("node", [path.join(repo, "tools/reels-studio/cine.mjs"), dir], {
     SURAH: String(surah),
     FROM: String(from),
     TO: String(to),
     RECITER: String(reciter),
-    HIJRI_LABEL: hijriLabel(hijri),
-    FOOTAGE_SEED: String(n),
-    // A/B test 2026-12-20: slot d3 uses the alternative encode (linear loudness gain, higher video bitrate)
-    ENCODE_B: process.env.ENCODE_B ?? "", // "" normal; "1" two-pass loudness + higher bitrate; "2".."4" faint noise bed (tests only)
+    FOOTAGE_SEED: String(n + attempt),
     TR_JSON: en ? JSON.stringify(en.tr) : "",
-    SURAH_LINE: en ? en.line : "",
-    FLOWER_JSON: fp ? JSON.stringify({ title: fp.title, petals: fp.petals.map(([key, phrase]) => ({ key, phrase })) }) : "",
   });
   if (r.status !== 0) {
     log("render failed:", String(r.stderr || r.stdout).slice(-600));
@@ -301,7 +274,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   }
   if (checks.some(([, ok]) => !ok)) continue;
   const usedFile = path.join(dir, "footage-used.json");
-  const clips = template === "footage" && existsSync(usedFile) ? JSON.parse(readFileSync(usedFile, "utf8")) : undefined;
+  const clips = existsSync(usedFile) ? JSON.parse(readFileSync(usedFile, "utf8")) : undefined;
   result = { surah, from, to, reciter, template, video, meas, en, clips };
 }
 if (!result) {
@@ -328,7 +301,6 @@ const caption = IS_EN ? captionEn() : IS_TEST
   : [
   ...(IS_DUA ? ["دعاء من القرآن الكريم"] : []),
   ...(IS_RAMADAN ? ["رمضان كريم 🌙"] : []),
-  ...(IS_FLOWER ? ["كم صفة من هذه الصفات تجدها في نفسك؟ 🤍"] : []),
   ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
   `سورة ${surahAr} · ${range}`,
   `${NAMES[result.reciter] ? "القارئ: " + NAMES[result.reciter] + "\n" : ""}بيانات القرآن مقدّمة من Quran Foundation`,

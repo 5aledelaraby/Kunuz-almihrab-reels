@@ -10,8 +10,7 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 | `d1..d3` | Reels of duas that are Quran verses | same |
 | `e1 e2` | Reels of selected well-known passages | same |
 | `k1 k2 k3 k4` | **Ramadan Reels**, only while the Hijri month (Umm al-Qura) is Ramadan: pre-dawn meal, morning, before iftar, after iftar. Passages from `RAMADAN_PASSAGES` (fasting, the night prayer, giving, Laylat al-Qadr). Dispatch any day to try them | same |
-| `z1 z2` | Tree Reels: the flower idea as a growing tree (a branch for each phrase of the passage). Same passages as the flowers (`FLOWER_PASSAGES`) | same |
-| `f1..f3` | "Flower" Reels: the title in the centre, a petal opens with each phrase of the passage as it is recited. Petal text is always the ayah's own words (never an explanation); list in `FLOWER_PASSAGES` in `tools/shared/content.mjs`, checked by the tests. The reciter is picked so the Reel stays under 80 s | same |
+| `z1 z2`, `f1..f3` | Reels of the passages in `FLOWER_PASSAGES` | same |
 | `p1 p3 p5` | Picture posts: a Quran passage about a Prophet | `tools/posts/publish-post.mjs` |
 | `p2` | Picture post: facts about a surah | same |
 | `p4` | Picture post: an ayah and its al-Muyassar explanation | same |
@@ -24,6 +23,14 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 Five of the Reels (`am d2 e6 s4 d5`) are also published as Page video Stories. Every post carries the Hijri date, the fixed hashtags `#كنوز_المحراب` (and `#KunuzAlMihrab` in other languages) and a rotating set of others (`tools/reels-studio/hijri.mjs`, `tools/posts/langs.mjs`).
 
 Each slot has a 3-hour window; the hour inside it changes daily. One hourly job (`.github/workflows/reels.yml`) runs the slots whose hour it is. A slot already posted that day is skipped (log on the orphan branch `reels-state`).
+
+## How a Reel looks (2026-12-21)
+
+`tools/reels-studio/cine.mjs` renders every Reel: the ayat phrase by phrase with the recitation, over a theme (mosques, night, sea, flowers, creatures, desert, snow, rain …) taken from the whole footage library, with the transition, text position and camera move changing from Reel to Reel.
+
+- Word timing: [quran-align](https://github.com/cpfair/quran-align) by Collin Fair, CC BY 4.0, downloaded during the run. Without matching data an ayah shows whole.
+- Optional AI backgrounds: add the secrets `CF_ACCOUNT_ID` and `CF_AI_TOKEN` (Cloudflare Workers AI). Every second Reel then uses AI pictures; on any failure it uses the video clips. Meta asks for realistic AI media to be labelled.
+- The older drawn, flower and tree designs were removed on the owner's request (they are in the git history).
 
 ## Running it
 
