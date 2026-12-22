@@ -23,11 +23,24 @@ export function themedClips(registry) {
 }
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const STEPS = [47, 31, 29, 23, 19, 17, 13, 11, 7, 5, 3, 1];
+// a step that shares no factor with the list walks all of it before anything comes back
+const stepFor = (L) => STEPS.find((k) => gcd(k, L) === 1);
+// the same, but never a step that would only walk the list forwards or backwards, so the order reads as varied
+const wideStepFor = (L) => STEPS.filter((k) => gcd(k, L) === 1).find((k) => k % L !== 1 && k % L !== L - 1) ?? stepFor(L);
 // walk through one theme so that a clip returns only after the theme has been used up
 export function walk(clips, turn, count) {
   const L = clips.length;
-  const step = [47, 31, 29, 23, 19, 17, 13, 11, 7, 5, 3, 1].find((k) => gcd(k, L) === 1);
+  const step = stepFor(L);
   return Array.from({ length: Math.min(count, L) }, (_, i) => clips[((turn * count + i) * step) % L]);
+}
+
+// exactly `count` items from `list`, cycling when the list is shorter than the Reel: the step shares no factor
+// with the list, so the same picture never comes twice in a row and the repeats are spread as far apart as possible
+export function spread(list, count, turn = 0) {
+  const L = list.length;
+  const step = wideStepFor(L) ?? 1;
+  return Array.from({ length: count }, (_, i) => list[(turn * count + i * step) % L]);
 }
 
 export const TRANSITIONS = ["fade", "fadeblack", "dissolve", "zoomin", "smoothup", "smoothleft", "circleopen", "fadewhite", "hblur", "radial", "smoothright"];
