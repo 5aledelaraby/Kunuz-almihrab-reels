@@ -238,6 +238,20 @@ test("ai budget: three Reels a day, at most one in each eight-hour block", async
   assert.equal(spent.allowed, false);
 });
 
+test("posting log: trimmed to the last two weeks so the state branch stops growing", async () => {
+  const { trimLog, LOG_DAYS } = await import("../tools/shared/log.mjs");
+  assert.equal(LOG_DAYS, 14);
+  const now = new Date("2026-12-22T12:00:00Z");
+  const at = (days) => ({ key: `k${days}`, at: new Date(now.getTime() - days * 86_400_000).toISOString() });
+  const kept = trimLog([at(0), at(13), at(15), at(60)], now);
+  assert.deepEqual(kept.map((e) => e.key), ["k0", "k13"]);
+  // the boundary day itself is kept
+  assert.equal(trimLog([at(14)], now).length, 1);
+  // nothing datable is dropped, and junk input does not throw
+  assert.equal(trimLog([{ key: "no-date" }], now).length, 1);
+  assert.deepEqual(trimLog(undefined, now), []);
+});
+
 test("footage: no decorative-pattern clips in the library", async () => {
   const { loadRegistry } = await import("../tools/reels-studio/footage.mjs");
   const reg = loadRegistry(root);

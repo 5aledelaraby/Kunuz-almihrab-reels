@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { hijriOf, hashtags } from "../reels-studio/hijri.mjs";
 import { LANGS, intlHashtags } from "./langs.mjs";
 import { PROPHETS, TAFSIR_AYAT } from "../shared/content.mjs";
+import { trimLog } from "../shared/log.mjs";
 import { buildQuiz } from "./quiz.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -300,7 +301,7 @@ try {
   entry.error = String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***");
   console.error(entry.error);
 }
-state.reels = state.reels.filter((r) => r.key !== key).concat(entry);
+state.reels = trimLog(state.reels.filter((r) => r.key !== key).concat(entry), new Date());
 mkdirSync(path.dirname(stateFile), { recursive: true });
 writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
 console.log(JSON.stringify(entry));

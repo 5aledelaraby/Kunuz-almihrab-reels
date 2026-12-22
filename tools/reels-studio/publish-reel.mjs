@@ -11,6 +11,7 @@ import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMADAN_PASSAGES } from "../shared/content.mjs";
 import { hijriOf, hashtags, hashtagsEn } from "./hijri.mjs";
 import { AI_REELS_PER_DAY, aiBudget } from "../shared/budget.mjs";
+import { trimLog } from "../shared/log.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
@@ -551,7 +552,7 @@ try {
   entry.error = String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***");
   console.error(entry.error);
 }
-state.reels = state.reels.filter((r) => r.key !== key).concat(entry);
+state.reels = trimLog(state.reels.filter((r) => r.key !== key).concat(entry), new Date());
 mkdirSync(path.dirname(stateFile), { recursive: true });
 writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
 console.log(JSON.stringify(entry));
