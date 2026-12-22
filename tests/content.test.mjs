@@ -179,6 +179,41 @@ test("footage registry: every clip has a source page, a licence, a verification 
   assert.equal(a.filter((x) => b.includes(x)).length, 0);
 });
 
+test("AI prompts: a theme's own words, a new look on every Reel, and the passage sets the mood", async () => {
+  const { THEME_VOCAB, moodOf, promptFor, promptParts, DEFAULT_MOOD } = await import("../tools/reels-studio/ai-prompts.mjs");
+  const THEMES = ["mosques", "night", "sea", "water", "flowers", "creatures", "desert", "snow", "rain", "mountains", "forest", "sky", "wonders"];
+  for (const name of THEMES) {
+    const v = THEME_VOCAB[name];
+    assert.ok(v, `${name} has no vocabulary`);
+    assert.ok(v.place.length >= 4, `${name} needs at least four places`);
+    for (const axis of ["light", "air", "season", "framing"]) assert.ok(v[axis].length >= 3, `${name}.${axis}`);
+  }
+  // the mood is read from the ayah's own words, with the marks the Quran text carries
+  assert.equal(moodOf("وَرَحْمَتِى وَسِعَتْ كُلَّ شَىْءٍ"), "mercy");
+  assert.equal(moodOf("فَأَخَذَهُمُ ٱلْعَذَابُ"), "warning");
+  assert.equal(moodOf("سَبَّحَ لِلَّهِ مَا فِى ٱلسَّمَـٰوَٰتِ"), "awe");
+  assert.equal(moodOf("وَٱلَّيْلِ إِذَا يَغْشَىٰ"), "night");
+  assert.equal(moodOf("وَأَنزَلْنَا مِنَ ٱلسَّمَآءِ مَآءً"), "provision");
+  assert.equal(moodOf(""), DEFAULT_MOOD);
+  assert.equal(moodOf("كلام عادي بلا كلمات من الجدول"), DEFAULT_MOOD);
+  // two Reels in the same theme never share a place, light, air, season or framing
+  for (const theme of ["desert", "mosques", "sea", "night"]) {
+    const a = promptParts({ theme, mood: "still", seed: 0, index: 0 });
+    const b = promptParts({ theme, mood: "still", seed: 1, index: 0 });
+    for (const k of ["place", "light", "air", "season", "framing"]) assert.notEqual(a[k], b[k], `${theme}.${k} came back on the next Reel`);
+  }
+  // the cuts of one Reel never share a place, and a ten-cut Reel gets ten different prompts
+  const places = Array.from({ length: 4 }, (_, i) => promptParts({ theme: "mountains", mood: "awe", seed: 3, index: i }).place);
+  assert.equal(new Set(places).size, 4);
+  const ten = Array.from({ length: 10 }, (_, i) => promptFor({ theme: "sea", mood: "mercy", seed: 5, index: i }));
+  assert.equal(new Set(ten).size, 10);
+  // the passage's mood reaches the prompt, and the same Reel always gets the same prompts
+  assert.match(promptFor({ theme: "mountains", mood: "awe", seed: 3, index: 0 }), /awe-struck/);
+  assert.equal(promptFor({ theme: "sea", mood: "mercy", seed: 9, index: 2 }), promptFor({ theme: "sea", mood: "mercy", seed: 9, index: 2 }));
+  // an unknown theme falls back to a real vocabulary instead of throwing
+  assert.ok(promptFor({ theme: "nope", mood: "still", seed: 0, index: 0 }).length > 20);
+});
+
 test("text entrance: the opening phrase fades in before the recitation, later phrases are never partly faded", async () => {
   const { textFadeIn, TEXT_RISE_PX, TEXT_RISE_SEC } = await import("../tools/reels-studio/scenes.mjs");
   // the render leaves 0.4 s of silence in front of the first phrase: the fade uses it and ends on the first word

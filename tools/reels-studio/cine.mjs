@@ -10,6 +10,7 @@ import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
 import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
 import { themedClips, walk, spread, pickTheme, TRANSITION, CROSSFADE, TEXT_TOPS, MOVES, TEXT_RISE_PX, TEXT_RISE_SEC, textFadeIn } from "./scenes.mjs";
 import { aiImage } from "./ai-image.mjs";
+import { promptFor, moodOf } from "./ai-prompts.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const { chromium } = createRequire(path.join(repo, "package.json"))("playwright");
@@ -148,16 +149,13 @@ const used = [];
 // AI backgrounds: one picture per scene, each with its own prompt, so nothing repeats inside a Reel.
 // MAX_AI_STILLS keeps a Reel inside the free Workers AI daily allocation; a Reel with more scenes than that,
 // or a picture that fails, tops up from the video clips instead of showing the same picture twice.
+// The prompt comes from the theme's own vocabulary of place, light, air, season and framing, bent by the mood of the
+// passage (ai-prompts.mjs), so two AI Reels in one theme do not look like the same shoot.
 const MAX_AI_STILLS = 10;
-const AI_VARIATIONS = [
-  "wide establishing shot", "close detail with shallow depth of field", "low angle looking up",
-  "high aerial view", "backlit at golden hour", "soft misty morning light",
-  "dramatic storm light", "calm blue hour", "long exposure with soft motion",
-  "strong foreground leading the eye",
-];
+const mood = moodOf(cards.map((c) => c.text).join(" "));
 if (useAi) {
   for (let i = 0; i < Math.min(N, MAX_AI_STILLS); i++) {
-    const prompt = `${theme.prompt}, ${AI_VARIATIONS[(seed + i) % AI_VARIATIONS.length]}`;
+    const prompt = promptFor({ theme: theme.name, mood, seed, index: i });
     const f = await aiImage(prompt, path.join(work, `ai${i}.jpg`), seed * 100 + i);
     if (!f) break;
     scenes.push({ file: f, still: true });
