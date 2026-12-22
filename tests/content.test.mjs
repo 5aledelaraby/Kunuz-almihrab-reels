@@ -179,6 +179,15 @@ test("footage registry: every clip has a source page, a licence, a verification 
   assert.equal(a.filter((x) => b.includes(x)).length, 0);
 });
 
+test("cuts: one gentle cross-fade, short enough that a phrase never dissolves under itself", async () => {
+  const { TRANSITION, CROSSFADE } = await import("../tools/reels-studio/scenes.mjs");
+  // owner's decision 2026-12-22: no wiping, sweeping or spinning between cuts, just the picture coming and going
+  assert.equal(TRANSITION, "fade");
+  assert.ok(CROSSFADE > 0 && CROSSFADE <= 0.6, "long enough to read as a fade, short enough not to smear");
+  // the fade is centred on the cut, so half of it sits on each side of the cut and inside the shortest cut (3.5 s)
+  assert.ok(CROSSFADE / 2 < 3.5, "the fade stays well inside the shortest cut");
+});
+
 test("theme choice: enough clips for the Reel, sharpest first, never the same theme twice in a row", async () => {
   const { pickTheme, bySharpness, clipHeight } = await import("../tools/reels-studio/scenes.mjs");
   const theme = (name, n, height) => ({ name, clips: Array.from({ length: n }, (_, i) => ({ id: `${name}${i}`, url: `https://assets.mixkit.co/videos/${i}/${i}-${height}.mp4` })) });

@@ -67,6 +67,12 @@ export function spread(list, count, turn = 0) {
   return Array.from({ length: count }, (_, i) => list[(turn * count + i * step) % L]);
 }
 
-export const TRANSITIONS = ["fade", "fadeblack", "dissolve", "zoomin", "smoothup", "smoothleft", "circleopen", "fadewhite", "hblur", "radial", "smoothright"];
+// One cut-to-cut transition for every Reel: a short cross-fade, so the picture comes and goes softly instead of
+// wiping, sweeping or spinning. The text layer is composited after the backgrounds and each phrase's text is only on
+// screen inside its own window, so a cross-fade never shows two phrases at once; a short fade also keeps the words
+// from dissolving while they are being read.
+export const TRANSITION = "fade";
+// how long the cross-fade lasts, centred on the cut (seconds)
+export const CROSSFADE = 0.5;
 export const TEXT_TOPS = [640, 420, 880, 560, 760]; // px from the top of the 1920 frame
 export const MOVES = ["in", "out", "left", "right", "up"];

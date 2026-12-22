@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
 import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
-import { themedClips, walk, spread, pickTheme, TRANSITIONS, TEXT_TOPS, MOVES } from "./scenes.mjs";
+import { themedClips, walk, spread, pickTheme, TRANSITION, CROSSFADE, TEXT_TOPS, MOVES } from "./scenes.mjs";
 import { aiImage } from "./ai-image.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -126,7 +126,8 @@ await shot(`<div class="f"><div style="direction:ltr;font-size:36px">kunuzalmihr
 await browser.close();
 
 // scenes: a new background with a new phrase, but never faster than every 3.5 s
-const X = 0.8;
+// X is how long a cut takes: the cross-fade is centred on the cut, so the two pictures overlap by X/2 on each side
+const X = CROSSFADE;
 const cuts = [0];
 for (const c of cards.slice(1)) if (c.start - cuts.at(-1) >= 3.5 && total - c.start >= 3) cuts.push(+(c.start - 0.1).toFixed(2));
 // a very long phrase still gets a change of picture
@@ -175,7 +176,7 @@ if (scenes.length < N) {
 if (!scenes.length) fail("no background could be made");
 // one background per cut; when the material is shorter than the Reel, the same picture never comes twice in a row
 const seq = spread(scenes, N, seed);
-const transition = TRANSITIONS[seed % TRANSITIONS.length];
+const transition = TRANSITION;
 console.log(`theme ${theme.name}, transition ${transition}, ${N} scenes from ${scenes.length}, ${n} phrases`);
 // Also on stderr: publish-reel.mjs keeps a successful render's stderr, so this survives in the run log and says
 // whether the backgrounds were AI pictures or footage clips.
