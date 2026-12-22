@@ -1,3 +1,5 @@
 node_modules/
 out/
 state/
+# hyperframes experiment: the clips are downloaded at render time, never committed
+experiments/hyperframes/clip*.mp4

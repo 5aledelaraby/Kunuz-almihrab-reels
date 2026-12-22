@@ -1,0 +1,241 @@
+<!doctype html>
+<!--
+  HyperFrames experiment: the current Reel frame, written as HTML.
+  Branch hyperframes-experiment, 2026-12-23. Nothing here is used by the live pipeline.
+
+  This file reproduces, as closely as the CSS allows, what tools/reels-studio/cine.mjs builds with ffmpeg:
+  three background clips cut at the same times with the same 0.5 s cross-fade, the ayah text with its ornament
+  (the two bracket characters are part of the text, as in the render), the ayah number under it, and the footer.
+
+  Numbers copied from the render, not guessed:
+    stage            1080 x 1920
+    text box         left 70px, width 940px, height 480px, top 640px (TEXT_TOPS[0] for this passage)
+    ayah text        Amiri Quran, 74px, line-height 2.1, -webkit-text-stroke 1px #fff, balanced lines
+    text shadow      0 0 6px / 0 2px 10px rgba(0,0,0,.95), 0 0 30px rgba(0,0,0,.8)
+    ayah number      IBM Plex Sans Arabic 30px, opacity .85, margin-top 14px, "الآية ١٦"
+    footer           top 1500px: kunuzalmihrab.com 36px, the Page row 28px, "Designed by KHALED ELARABY" 19px
+                     with letter-spacing 1.5px and opacity .7, whole footer opacity .85
+    background grade eq brightness -0.07, saturation 1.08, contrast 1.04 (applied here with CSS filters)
+    cuts             11.30 s and 16.95 s, cross-fade 0.5 s centred on each cut
+    text entrance    0.40 s fade + 18 px rise, ending on the first word at 0.40 s
+
+  The clips are the ones the render downloaded for this passage (mixkit-100188, mixkit-44265, mixkit-4365).
+  Copy them next to this file as clip1.mp4, clip2.mp4, clip3.mp4 before rendering; they are not in the repository.
+-->
+<html dir="rtl" lang="ar">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: Q;
+        src: url("../../node_modules/@fontsource/amiri-quran/files/amiri-quran-arabic-400-normal.woff2");
+      }
+      @font-face {
+        font-family: P;
+        src: url("../../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2");
+      }
+      @font-face {
+        font-family: I;
+        src: url("../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #000;
+        color: #fff; /* the render's page is white on purpose: the fill of the ayah text and the footer */
+      }
+      .stage {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+      }
+      .bg {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        object-fit: cover;
+        filter: brightness(0.93) saturate(1.08) contrast(1.04);
+        opacity: 0;
+      }
+      /* three clips, cut at 11.30 s and 16.95 s, each cross-fade 0.5 s wide and centred on the cut */
+      .bg1 {
+        animation: cut1 23.03s linear forwards;
+      }
+      .bg2 {
+        animation: cut2 23.03s linear forwards;
+      }
+      .bg3 {
+        animation: cut3 23.03s linear forwards;
+      }
+      @keyframes cut1 {
+        0%,
+        11.054% {
+          opacity: 1;
+        }
+        11.541%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes cut2 {
+        0%,
+        11.054% {
+          opacity: 0;
+        }
+        11.541%,
+        16.736% {
+          opacity: 1;
+        }
+        17.223%,
+        100% {
+          opacity: 0;
+        }
+      }
+      @keyframes cut3 {
+        0%,
+        16.736% {
+          opacity: 0;
+        }
+        17.223%,
+        100% {
+          opacity: 1;
+        }
+      }
+      .box {
+        position: absolute;
+        left: 70px;
+        width: 940px;
+        top: 640px;
+        height: 480px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        text-shadow: 0 0 6px rgba(0, 0, 0, 0.95), 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 30px rgba(0, 0, 0, 0.8);
+        /* the entrance: fade in and rise 18 px over 0.40 s, ending on the first word */
+        animation: arrive 0.4s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+      }
+      @keyframes arrive {
+        from {
+          opacity: 0;
+          transform: translateY(18px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .v {
+        font-family: Q;
+        font-size: 74px;
+        line-height: 2.1;
+        max-width: 940px;
+        -webkit-text-stroke: 1px #fff;
+        text-wrap: balance;
+        white-space: normal;
+      }
+      .n {
+        font-family: P;
+        font-size: 30px;
+        opacity: 0.85;
+        margin-top: 14px;
+      }
+      .f {
+        position: absolute;
+        left: 0;
+        width: 1080px;
+        top: 1500px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        font-family: P, sans-serif;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+        opacity: 0.85;
+      }
+      .f .site {
+        direction: ltr;
+        font-size: 36px;
+      }
+      .f .page {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        font-size: 28px;
+      }
+      .f .credit {
+        direction: ltr;
+        font-size: 19px;
+        letter-spacing: 1.5px;
+        opacity: 0.7;
+      }
+      /* the frame ends on a 0.6 s fade to black, as the render does */
+      .end {
+        position: absolute;
+        inset: 0;
+        background: #000;
+        opacity: 0;
+        animation: endfade 23.03s linear forwards;
+      }
+      @keyframes endfade {
+        0%,
+        97.394% {
+          opacity: 0;
+        }
+        100% {
+          opacity: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <video class="bg bg1" src="clip1.mp4" muted playsinline autoplay></video>
+      <video class="bg bg2" src="clip2.mp4" muted playsinline autoplay></video>
+      <video class="bg bg3" src="clip3.mp4" muted playsinline autoplay></video>
+
+      <div class="box">
+        <div class="v">﴿وَلَقَدْ خَلَقْنَا الْإِنسَانَ وَنَعْلَمُ مَا تُوَسْوِسُ بِهِۦ نَفْسُهُۥ ۖ وَنَحْنُ أَقْرَبُ إِلَيْهِ مِنْ حَبْلِ الْوَرِيدِ﴾</div>
+        <div class="n">الآية ١٦</div>
+      </div>
+
+      <div class="f">
+        <div class="site">kunuzalmihrab.com</div>
+        <div class="page"><span>كنوز المحراب</span></div>
+        <div class="credit">Designed by KHALED ELARABY</div>
+      </div>
+
+      <div class="end"></div>
+    </div>
+    <script>
+      // The same shrink-to-fit the render does in cine.mjs: one line when it fits 940 px, otherwise balanced lines,
+      // then smaller until the text fits its 480 px box.
+      (async () => {
+        await Promise.all([document.fonts.load("74px Q", "ب"), document.fonts.load("30px P", "ب")]);
+        await document.fonts.ready;
+        const b = document.querySelector(".box"),
+          v = document.querySelector(".v");
+        let s = 74;
+        v.style.fontSize = s + "px";
+        v.style.whiteSpace = "nowrap";
+        v.style.width = "max-content";
+        v.style.maxWidth = "none";
+        while (v.offsetWidth > 940 && s > 56) v.style.fontSize = (s -= 2) + "px";
+        if (v.offsetWidth > 940) {
+          v.style.width = "auto";
+          v.style.whiteSpace = "normal";
+          v.style.textWrap = "balance";
+          v.style.maxWidth = "940px";
+          const w = v.textContent.split(" ");
+          v.innerHTML = w.map((x, i) => (i === 0 || i === w.length - 1 ? `<span style="white-space:nowrap">${x}</span>` : x)).join(" ");
+        }
+        while (b.scrollHeight > b.clientHeight && s > 34) v.style.fontSize = (s -= 3) + "px";
+        document.title = "ready:" + s;
+      })();
+    </script>
+  </body>
+</html>
