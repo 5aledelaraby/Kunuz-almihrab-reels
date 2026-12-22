@@ -161,7 +161,8 @@ test("tajweed colouring only adds tags: the text of the ayah stays the Tanzil te
 });
 
 test("footage registry: every clip has a source page, a licence, a verification date and a unique id", async () => {
-  const { loadRegistry, pick } = await import("../tools/reels-studio/footage.mjs");
+  const { loadRegistry } = await import("../tools/reels-studio/footage.mjs");
+  const { walk } = await import("../tools/reels-studio/scenes.mjs");
   const clips = loadRegistry(root);
   assert.ok(clips.length >= 6);
   assert.equal(new Set(clips.map((c) => c.id)).size, clips.length);
@@ -172,9 +173,22 @@ test("footage registry: every clip has a source page, a licence, a verification 
     assert.match(c.verified, /^\d{4}-\d{2}-\d{2}$/);
   }
   // consecutive Reels do not share clips until the library is used up
-  const a = pick(clips, 10, 3).map((c) => c.id);
-  const b = pick(clips, 11, 3).map((c) => c.id);
+  const a = walk(clips, 10, 3).map((c) => c.id);
+  const b = walk(clips, 11, 3).map((c) => c.id);
   assert.equal(a.filter((x) => b.includes(x)).length, 0);
+});
+
+test("backgrounds: one per cut, the same picture never twice in a row, every picture used", async () => {
+  const { spread } = await import("../tools/reels-studio/scenes.mjs");
+  const list = ["a", "b", "c", "d", "e"];
+  const seq = spread(list, 12, 7);
+  assert.equal(seq.length, 12);
+  assert.deepEqual([...new Set(seq)].sort(), [...list].sort(), "every picture is used before any repeats");
+  for (let i = 1; i < seq.length; i++) assert.notEqual(seq[i], seq[i - 1], "no picture twice in a row");
+  // a Reel with fewer cuts than pictures still shows a different picture on every cut
+  assert.equal(new Set(spread(list, 3, 1)).size, 3);
+  // a single picture cannot vary, but it must not throw
+  assert.deepEqual(spread(["only"], 4, 2), ["only", "only", "only", "only"]);
 });
 
 test("pixabay candidates: long nature clips only, no people or buildings, no key needed", async () => {
@@ -192,11 +206,9 @@ test("pixabay candidates: long nature clips only, no people or buildings, no key
   assert.equal(c[0].license, "Pixabay Content License");
 });
 
-test("footage: no decorative-pattern clips and diversify prefers different kinds", async () => {
-  const { loadRegistry, diversify } = await import("../tools/reels-studio/footage.mjs");
+test("footage: no decorative-pattern clips in the library", async () => {
+  const { loadRegistry } = await import("../tools/reels-studio/footage.mjs");
   const reg = loadRegistry(root);
   assert.equal(reg.filter((c) => c.category === "islamic").length, 0);
   assert.ok(!reg.some((c) => /geometric|arabesque|pattern|ornament/i.test(c.title)));
-  const out = diversify([{ id: "a" }, { id: "b" }, { id: "c", category: "mosque" }, { id: "d", category: "stars" }]);
-  assert.deepEqual(out.map((c) => c.id), ["a", "c", "d", "b"]);
 });

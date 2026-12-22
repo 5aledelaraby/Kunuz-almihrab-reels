@@ -20,7 +20,7 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 | `r1` `r2` | The answers, in the evening: r1 answers q1, q2 and q4, r2 shows the tajweed answer with the letters of the rule coloured | same |
 | `t1 t2` / `t3 t4` | Text posts pointing to a section of the site, in Arabic / in another language (once a week each) | same |
 
-Five of the Reels (`am d2 e6 s4 d5`) are also published as Page video Stories. Every post carries the Hijri date, the fixed hashtags `#كنوز_المحراب` (and `#KunuzAlMihrab` in other languages) and a rotating set of others (`tools/reels-studio/hijri.mjs`, `tools/posts/langs.mjs`).
+Five of the Reels (`am d2 f2 s4 d3`) are also published as Page video Stories. Every post carries the Hijri date, the fixed hashtags `#كنوز_المحراب` (and `#KunuzAlMihrab` in other languages) and a rotating set of others (`tools/reels-studio/hijri.mjs`, `tools/posts/langs.mjs`).
 
 Each slot has a 3-hour window; the hour inside it changes daily. One hourly job (`.github/workflows/reels.yml`) runs the slots whose hour it is. A slot already posted that day is skipped (log on the orphan branch `reels-state`).
 
@@ -29,7 +29,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 `tools/reels-studio/cine.mjs` renders every Reel: the ayat phrase by phrase with the recitation, over a theme (mosques, night, sea, flowers, creatures, desert, snow, rain …) taken from the whole footage library, with the transition, text position and camera move changing from Reel to Reel.
 
 - Word timing: [quran-align](https://github.com/cpfair/quran-align) by Collin Fair, CC BY 4.0, downloaded during the run. Without matching data an ayah shows whole.
-- Optional AI backgrounds: add the secrets `CF_ACCOUNT_ID` and `CF_AI_TOKEN` (Cloudflare Workers AI). Every second Reel then uses AI pictures; on any failure it uses the video clips. Meta asks for realistic AI media to be labelled.
+- Optional AI backgrounds: add the secrets `CF_ACCOUNT_ID` and `CF_AI_TOKEN` (Cloudflare Workers AI). Every second Reel then uses AI pictures, one per scene and each with its own prompt so no picture repeats inside a Reel. A Reel takes at most 10 of them (the free daily allocation), and tops up from the video clips when it has more scenes than that or a picture fails. Meta asks for realistic AI media to be labelled.
 - The older drawn, flower and tree designs were removed on the owner's request (they are in the git history).
 
 ## Running it

@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
 import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
-import { themedClips, walk, TRANSITIONS, TEXT_TOPS, MOVES } from "./scenes.mjs";
+import { themedClips, walk, spread, TRANSITIONS, TEXT_TOPS, MOVES } from "./scenes.mjs";
 import { aiImage } from "./ai-image.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -139,17 +139,28 @@ const theme = themes[seed % themes.length];
 const turn = Math.floor(seed / themes.length);
 const scenes = [];
 const used = [];
+// AI backgrounds: one picture per scene, each with its own prompt, so nothing repeats inside a Reel.
+// MAX_AI_STILLS keeps a Reel inside the free Workers AI daily allocation; a Reel with more scenes than that,
+// or a picture that fails, tops up from the video clips instead of showing the same picture twice.
+const MAX_AI_STILLS = 10;
+const AI_VARIATIONS = [
+  "wide establishing shot", "close detail with shallow depth of field", "low angle looking up",
+  "high aerial view", "backlit at golden hour", "soft misty morning light",
+  "dramatic storm light", "calm blue hour", "long exposure with soft motion",
+  "strong foreground leading the eye",
+];
 if (seed % 2 === 0) {
-  for (let i = 0; i < Math.min(N, 4); i++) {
-    const f = await aiImage(theme.prompt, path.join(work, `ai${i}.jpg`), seed * 10 + i);
+  for (let i = 0; i < Math.min(N, MAX_AI_STILLS); i++) {
+    const prompt = `${theme.prompt}, ${AI_VARIATIONS[(seed + i) % AI_VARIATIONS.length]}`;
+    const f = await aiImage(prompt, path.join(work, `ai${i}.jpg`), seed * 100 + i);
     if (!f) break;
     scenes.push({ file: f, still: true });
   }
   if (scenes.length) used.push("ai:" + theme.name);
 }
-if (!scenes.length) {
-  const cand = walk(theme.clips, turn, N + 3);
-  if (seed % 3 === 0) { const px = await pixabayClip(seed); if (px) cand.unshift(px); }
+if (scenes.length < N) {
+  const cand = walk(theme.clips, turn, N - scenes.length + 3);
+  if (seed % 3 === 0 && !scenes.length) { const px = await pixabayClip(seed); if (px) cand.unshift(px); }
   for (const c of cand) {
     if (scenes.length === N) break;
     const f = fetchClip(c, path.join(work, "footage"));
@@ -157,22 +168,24 @@ if (!scenes.length) {
   }
 }
 if (!scenes.length) fail("no background could be made");
+// one background per cut; when the material is shorter than the Reel, the same picture never comes twice in a row
+const seq = spread(scenes, N, seed);
 const transition = TRANSITIONS[seed % TRANSITIONS.length];
-console.log(`theme ${theme.name}, transition ${transition}, ${N} scenes, ${n} phrases`);
+console.log(`theme ${theme.name}, transition ${transition}, ${N} scenes from ${scenes.length}, ${n} phrases`);
 writeFileSync(path.join(out, "footage-used.json"), JSON.stringify(used));
 
 const args = ["-y", "-v", "error"];
 const F = [];
 const len = (i) => cuts[i + 1] - cuts[i] + (i < N - 1 ? X : 0);
 for (let i = 0; i < N; i++) {
-  const s = scenes[i % scenes.length];
+  const s = seq[i];
   args.push(...(s.still ? ["-loop", "1", "-framerate", "30"] : ["-stream_loop", "-1"]), "-t", (len(i) + 0.5).toFixed(2), "-i", s.file);
 }
 for (let i = 0; i < n; i++) args.push("-i", path.join(work, `t${i}.png`));
 args.push("-i", path.join(work, "footer.png"));
 for (let i = 0; i < N; i++) {
   const L = len(i).toFixed(2), p = `min(t/${L},1)`, move = MOVES[(seed + i) % MOVES.length];
-  const amount = scenes[i % scenes.length].still ? 0.22 : 0.1;
+  const amount = seq[i].still ? 0.22 : 0.1;
   const z = move === "out" ? `${1 + amount}-${amount}*${p}` : move === "in" ? `1+${amount}*${p}` : `${1 + amount}`;
   const x = move === "left" ? `(iw-1080)*(1-${p})` : move === "right" ? `(iw-1080)*${p}` : "(iw-1080)/2";
   const y = move === "up" ? `(ih-1920)*(1-${p})` : "(ih-1920)/2";
