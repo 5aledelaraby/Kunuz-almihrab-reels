@@ -11,6 +11,7 @@ import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMADAN_PASSAGES } from "../shared/content.mjs";
 import { hijriOf, hashtags, hashtagsEn } from "./hijri.mjs";
 import { AI_REELS_PER_DAY, aiBudget } from "../shared/budget.mjs";
+import { AI_LABEL_FIELD, GRAPH_VERSION, aiLabel } from "../shared/ai-label.mjs";
 import { trimLog } from "../shared/log.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -360,7 +361,7 @@ if (!token) {
   console.error("FB_PAGE_TOKEN missing");
   process.exit(1);
 }
-const G = "https://graph.facebook.com/v25.0";
+const G = `https://graph.facebook.com/${GRAPH_VERSION}`;
 const jf = async (url, init, what) => {
   const res = await fetch(url, init);
   const body = await res.json().catch(() => null);
@@ -422,7 +423,7 @@ try {
     "start",
   );
   const videoId = String(start.video_id);
-  const uploadUrl = start.upload_url ?? `https://rupload.facebook.com/video-upload/v25.0/${videoId}`;
+  const uploadUrl = start.upload_url ?? `https://rupload.facebook.com/video-upload/${GRAPH_VERSION}/${videoId}`;
   entry.videoId = videoId;
   entry.status = "started";
   const bytes = readFileSync(result.video);
@@ -444,24 +445,37 @@ try {
     if (b?.success === false) throw new Error("upload refused");
   }, "upload");
   entry.status = "uploaded";
-  await retry(
-    () =>
-      jf(
-        `${G}/${pageId}/video_reels`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: new URLSearchParams({
-            upload_phase: "finish",
-            video_id: videoId,
-            video_state: "PUBLISHED",
-            description: caption,
-          }),
-        },
-        "finish",
-      ),
-    "finish",
-  );
+  // Meta asks for a disclosure on AI content: is_ai_generated on the finish call. It is true only when this render
+  // really made AI stills, so a clip-only Reel is never labelled (see tools/shared/ai-label.mjs).
+  const aiUsed = aiLabel(result.clips);
+  const finishBody = new URLSearchParams({
+    upload_phase: "finish",
+    video_id: videoId,
+    video_state: "PUBLISHED",
+    description: caption,
+    [AI_LABEL_FIELD]: String(aiUsed),
+  });
+  const finishReel = () =>
+    retry(
+      () =>
+        jf(
+          `${G}/${pageId}/video_reels`,
+          { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: finishBody },
+          "finish",
+        ),
+      "finish",
+    );
+  try {
+    await finishReel();
+    entry.aiLabel = `sent:${aiUsed}`;
+  } catch (e) {
+    // A disclosure must never cost a Reel: send the same finish without the field, keep the reason in the log, and
+    // let the entry show that this Reel went out unlabelled.
+    log("AI label refused, finishing without it:", String(e.message).slice(0, 200));
+    entry.aiLabel = `refused:${aiUsed}: ` + String(e.message).slice(0, 200);
+    finishBody.delete(AI_LABEL_FIELD);
+    await finishReel();
+  }
   entry.status = "finished";
   for (let i = 0; i < 20; i++) {
     // Right after "finish" the video can be unreadable for a moment (HTTP 400, code 100, seen on 2026-12-19 for g1):

@@ -179,6 +179,18 @@ test("footage registry: every clip has a source page, a licence, a verification 
   assert.equal(a.filter((x) => b.includes(x)).length, 0);
 });
 
+test("AI disclosure: a Reel is labelled only when the render really made AI stills", async () => {
+  const { aiLabel, AI_LABEL_FIELD, GRAPH_VERSION } = await import("../tools/shared/ai-label.mjs");
+  assert.equal(AI_LABEL_FIELD, "is_ai_generated");
+  // the field is documented for Graph API v27, so the publisher must not talk to anything older
+  assert.ok(Number(GRAPH_VERSION.replace("v", "")) >= 27, "the AI label needs a Graph version that documents it");
+  // footage-used.json: clip ids for a clip-only Reel, "ai:<theme>" for every AI picture the render made
+  assert.equal(aiLabel(["mixkit-2213", "mixkit-4306", "mixkit-100188"]), false);
+  assert.equal(aiLabel(["ai:desert", "mixkit-2213"]), true);
+  assert.equal(aiLabel([]), false);
+  assert.equal(aiLabel(undefined), false);
+});
+
 test("cuts: one gentle cross-fade, short enough that a phrase never dissolves under itself", async () => {
   const { TRANSITION, CROSSFADE } = await import("../tools/reels-studio/scenes.mjs");
   // owner's decision 2026-12-22: no wiping, sweeping or spinning between cuts, just the picture coming and going
