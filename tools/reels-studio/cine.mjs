@@ -149,7 +149,9 @@ const AI_VARIATIONS = [
   "dramatic storm light", "calm blue hour", "long exposure with soft motion",
   "strong foreground leading the eye",
 ];
-if (seed % 2 === 0) {
+// publish-reel.mjs decides from the day's budget (tools/shared/budget.mjs); a standalone run keeps the old rule.
+const useAi = process.env.AI_PICTURES === undefined ? seed % 2 === 0 : process.env.AI_PICTURES === "1";
+if (useAi) {
   for (let i = 0; i < Math.min(N, MAX_AI_STILLS); i++) {
     const prompt = `${theme.prompt}, ${AI_VARIATIONS[(seed + i) % AI_VARIATIONS.length]}`;
     const f = await aiImage(prompt, path.join(work, `ai${i}.jpg`), seed * 100 + i);

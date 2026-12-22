@@ -29,7 +29,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 `tools/reels-studio/cine.mjs` renders every Reel: the ayat phrase by phrase with the recitation, over a theme (mosques, night, sea, flowers, creatures, desert, snow, rain …) taken from the whole footage library, with the transition, text position and camera move changing from Reel to Reel.
 
 - Word timing: [quran-align](https://github.com/cpfair/quran-align) by Collin Fair, CC BY 4.0, downloaded during the run. Without matching data an ayah shows whole.
-- Optional AI backgrounds: add the secrets `CF_ACCOUNT_ID` and `CF_AI_TOKEN` (Cloudflare Workers AI). Every second Reel then uses AI pictures, one per scene and each with its own prompt so no picture repeats inside a Reel. A Reel takes at most 10 of them (the free daily allocation), and tops up from the video clips when it has more scenes than that or a picture fails. Meta asks for realistic AI media to be labelled.
+- Optional AI backgrounds: add the secrets `CF_ACCOUNT_ID` and `CF_AI_TOKEN` (Cloudflare Workers AI). A Reel then uses AI pictures, one per scene and each with its own prompt so no picture repeats inside a Reel, up to 10 a Reel, and tops up from the video clips when it has more scenes than that or a picture fails. The free Workers AI allowance is 10,000 neurons a day, about three Reels of ten pictures, so AI is rationed to **three Reels a calendar day, at most one in each eight-hour block of the UTC day** (`tools/shared/budget.mjs`); every other Reel uses the video clips with the same variety. Meta asks for realistic AI media to be labelled.
 - The older drawn, flower and tree designs were removed on the owner's request (they are in the git history).
 
 ## Running it

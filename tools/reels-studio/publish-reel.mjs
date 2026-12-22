@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } 
 import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMADAN_PASSAGES } from "../shared/content.mjs";
 import { hijriOf, hashtags, hashtagsEn } from "./hijri.mjs";
+import { AI_REELS_PER_DAY, aiBudget } from "../shared/budget.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
@@ -207,6 +208,10 @@ async function englishFor(surah, from, to) {
   return { tr, name, line: `Surah ${name} · ${ayahs}`, ayahs };
 }
 
+// ---- AI picture budget (see tools/shared/budget.mjs): at most three Reels a day, one per eight-hour block ----
+const budget = aiBudget(state.reels, new Date());
+log(`ai pictures: ${budget.allowed ? "on" : "off"} (${budget.used}/${AI_REELS_PER_DAY} today, ${budget.inBlock} in this block)`);
+
 // ---- plan, render, gate; on a timing or gate failure move on to the next passage (at most 6 tries) ----
 let result = null;
 if (IS_TEST) {
@@ -249,6 +254,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     TO: String(to),
     RECITER: String(reciter),
     FOOTAGE_SEED: String(n + attempt),
+    AI_PICTURES: budget.allowed ? "1" : "0",
     TR_JSON: en ? JSON.stringify(en.tr) : "",
   });
   if (r.status !== 0) {
