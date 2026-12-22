@@ -11,8 +11,5 @@
   },
   "scripts": {
     "test": "node --test tests/content.test.mjs"
-  },
-  "devDependencies": {
-    "hyperframes": "^0.10.63"
   }
 }

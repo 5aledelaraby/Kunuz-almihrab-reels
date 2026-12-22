@@ -12,6 +12,9 @@ subcommands `init`, `render`, `check`, `snapshot`, `measure`, `compare` and othe
 ## What worked
 
 - The package resolves and its tarball installs: `hyperframes@0.10.63`, CLI at `node_modules/hyperframes/bin/hyperframes.mjs`.
+  It is deliberately NOT declared in `package.json` on this branch: adding it without a matching `package-lock.json`
+  breaks `npm ci` in the Check workflow, which runs on every push to every branch (it did, on 6b9e44f, and that is
+  what the red check was). Declare it together with the lockfile, in the same commit, when the install can finish.
 - `hyperframes --help` runs and lists the full command surface.
 - `experiments/hyperframes/reel.html` reproduces the current frame as HTML: three background clips cut at 11.30 s and
   16.95 s with the same 0.5 s cross-fade, the background grade as a CSS filter, the ayah text in Amiri Quran at 74 px
