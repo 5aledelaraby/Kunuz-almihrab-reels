@@ -166,6 +166,7 @@ test("footage registry: every clip has a source page, a licence, a verification 
   const clips = loadRegistry(root);
   assert.ok(clips.length >= 6);
   assert.equal(new Set(clips.map((c) => c.id)).size, clips.length);
+  assert.equal(new Set(clips.map((c) => c.url)).size, clips.length, "no clip is listed twice under one url");
   for (const c of clips) {
     assert.match(c.license, /Mixkit Stock Video Free License/);
     assert.match(c.page, /^https:\/\/mixkit\.co\/free-stock-video\//);
@@ -176,6 +177,42 @@ test("footage registry: every clip has a source page, a licence, a verification 
   const a = walk(clips, 10, 3).map((c) => c.id);
   const b = walk(clips, 11, 3).map((c) => c.id);
   assert.equal(a.filter((x) => b.includes(x)).length, 0);
+});
+
+test("theme choice: enough clips for the Reel, sharpest first, never the same theme twice in a row", async () => {
+  const { pickTheme, bySharpness, clipHeight } = await import("../tools/reels-studio/scenes.mjs");
+  const theme = (name, n, height) => ({ name, clips: Array.from({ length: n }, (_, i) => ({ id: `${name}${i}`, url: `https://assets.mixkit.co/videos/${i}/${i}-${height}.mp4` })) });
+  const big = theme("big", 20, 2160);
+  const thin = theme("thin", 3, 1080);
+  // a 13-cut Reel never asks the thin theme for more backgrounds than it has
+  for (let seed = 0; seed < 20; seed++) assert.equal(pickTheme([big, thin], seed, 13, "").name, "big");
+  // when no theme is big enough the biggest one is used, not a small one, and nothing throws
+  assert.equal(pickTheme([big, thin], 3, 50, "").name, "big");
+  assert.equal(pickTheme([], 3, 5, ""), null);
+  // consecutive Reels never land on the same theme while another one fits, and the choice moves around
+  const four = ["a", "b", "c", "d"].map((n) => theme(n, 15, 2160));
+  let prev = "";
+  const seen = [];
+  for (let seed = 0; seed < 12; seed++) {
+    const t = pickTheme(four, seed, 13, prev);
+    assert.notEqual(t.name, prev, `Reel ${seed} repeated the previous theme`);
+    seen.push(t.name);
+    prev = t.name;
+  }
+  assert.ok(new Set(seen).size >= 3, "the choice moves around the themes that fit");
+  // one candidate left: the previous theme has to be used again rather than nothing
+  assert.equal(pickTheme([thin], 5, 2, "thin").name, "thin");
+  // the same Reel number always picks the same theme
+  assert.equal(pickTheme(four, 7, 13, "a").name, pickTheme(four, 7, 13, "a").name);
+  // sharpest clips first: a theme starts its cycle with its 2160 clips
+  const mixed = bySharpness([
+    { id: "lo", url: "https://assets.mixkit.co/videos/1/1-720.mp4" },
+    { id: "hi", url: "https://assets.mixkit.co/videos/1/1-2160.mp4" },
+    { id: "mid", url: "https://assets.mixkit.co/videos/1/1-1080.mp4" },
+  ]);
+  assert.deepEqual(mixed.map((c) => c.id), ["hi", "mid", "lo"]);
+  assert.equal(clipHeight({ url: "https://assets.mixkit.co/active_storage/video_items/1/2/1-video-2160.mp4" }), 2160);
+  assert.equal(clipHeight({ url: "https://x/no-height.mp4" }), 0);
 });
 
 test("backgrounds: one per cut, the same picture never twice in a row, every picture used", async () => {
@@ -250,6 +287,16 @@ test("posting log: trimmed to the last two weeks so the state branch stops growi
   // nothing datable is dropped, and junk input does not throw
   assert.equal(trimLog([{ key: "no-date" }], now).length, 1);
   assert.deepEqual(trimLog(undefined, now), []);
+});
+
+test("footage: no clip is about a person or a pet", async () => {
+  const { loadRegistry } = await import("../tools/reels-studio/footage.mjs");
+  const reg = loadRegistry(root);
+  // Five clips of gardeners, a surfer and a hand with a chocolate bunny were in the library until 2026-12-22: nothing
+  // that puts a person in a Quran Reel belongs in it, and the pixabay path has always refused them.
+  const people = /\b(people|person|man|men|woman|women|girl|boy|child|children|baby|family|couple|face|portrait|hand|hands|gardener|surfer|tourist|crowd|dog|cat|puppy|kitten)\b/i;
+  const bad = reg.filter((c) => people.test(c.title));
+  assert.deepEqual(bad.map((c) => c.id), [], "a clip with a person or a pet in the title");
 });
 
 test("footage: no decorative-pattern clips in the library", async () => {
