@@ -41,6 +41,23 @@ test("no passage is listed twice inside one list", () => {
   }
 });
 
+// 2026-12-23: a list must not split one passage over two posts. Two entries of the same list may not be adjacent ayat of
+// the same surah (2:152 and 2:153 as separate entries posted one passage on two different days), and no entry may start
+// inside the range of another. A passage is always posted whole, in one Reel.
+test("no list splits a passage across two entries", () => {
+  for (const [nm, list] of [
+    ["quran", QURAN_PASSAGES], ["dua", DUA_PASSAGES], ["selected", SELECTED_PASSAGES], ["ramadan", RAMADAN_PASSAGES],
+    ["flower", FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to])],
+  ]) {
+    const sorted = [...list].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    for (let i = 1; i < sorted.length; i++) {
+      const [s1, a1, b1] = sorted[i - 1], [s2, a2, b2] = sorted[i];
+      if (s1 !== s2) continue;
+      assert.ok(a2 > b1, `${nm}: ${s1}:${a1}-${b1} and ${s1}:${a2}-${b2} overlap or are adjacent, which splits one passage`);
+    }
+  }
+});
+
 test("every language has every field and a name for every Prophet", () => {
   assert.ok(LANGS.length >= 8);
   for (const L of LANGS) {

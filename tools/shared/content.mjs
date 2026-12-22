@@ -20,7 +20,9 @@ export const QURAN_PASSAGES = [
   [95, 1, 8],
   // moving passages from across the Quran (whole ayat, checked against the Tanzil text)
   [39, 53, 53],
-  [2, 152, 152],
+  // 2026-12-23: 2:152 and 2:153 were two entries, so one passage was posted across two days (2:152 one day,
+  // 2:153 another). Merged: they read as one unit ("فاذكروني أذكركم ... يا أيها الذين آمنوا استعينوا بالصبر والصلاة").
+  [2, 152, 153],
   [2, 186, 186],
   [13, 28, 28],
   [3, 139, 139],
@@ -36,7 +38,6 @@ export const QURAN_PASSAGES = [
   [18, 46, 46],
   [64, 11, 11],
   [29, 69, 69],
-  [2, 153, 153],
   [2, 216, 216],
   [2, 45, 46],
   [3, 133, 134],
@@ -76,11 +77,14 @@ export const QURAN_PASSAGES = [
   [98, 7, 8],
 ];
 
+// 2026-12-23: a dua that opens with "قال / قالا / ومنهم" whose speaker is named in the ayah before it was posted as a
+// fragment of a sentence. Those entries now start one ayah earlier, at the ayah that names the speaker. No wording was
+// changed: every range is still whole ayat from the Tanzil file.
 export const DUA_PASSAGES = [
-  [2, 201, 201],
-  [7, 23, 23],
+  [2, 200, 201], // was 2:201, which opens "ومنهم من يقول" (the people are named in 2:200)
+  [7, 22, 23], // was 7:23, which opens "قالا" (Adam and Eve, named in 7:22)
   [18, 10, 10],
-  [20, 25, 28],
+  [20, 24, 28], // was 20:25-28, which opens "قال" (Moses, addressed in 20:24)
   [21, 87, 87],
   [23, 118, 118],
   [25, 74, 74],
@@ -101,9 +105,9 @@ export const DUA_PASSAGES = [
   [23, 97, 98],
   [25, 65, 66],
   [26, 83, 85],
-  [27, 19, 19],
-  [28, 16, 16],
-  [28, 24, 24],
+  [27, 18, 19], // was 27:19, which opens "فتبسم" (Solomon, named in 27:18)
+  [28, 15, 16], // was 28:16, which opens "قال رب إني ظلمت نفسي" (Moses, named in 28:15)
+  [28, 23, 24], // was 28:24, which opens "فسقى لهما" (Moses, named in 28:23)
   [46, 15, 15],
   [66, 11, 11],
   [71, 28, 28],
@@ -188,10 +192,12 @@ export const FLOWER_PASSAGES = [
   { surah: 20, from: 25, to: 28, title: "قال رب", petals: [["20:25", "اشرح لى صدرى"], ["20:26", "ويسر لى أمرى"], ["20:27", "واحلل عقدة من لسانى"], ["20:28", "يفقهوا قولى"]] },
   { surah: 42, from: 36, to: 38, title: "خير وأبقى", petals: [["42:36", "وعلى ربهم يتوكلون"], ["42:37", "إذا ما غضبوا هم يغفرون"], ["42:38", "وأقاموا الصلوة"], ["42:38", "وأمرهم شورى بينهم"], ["42:38", "ومما رزقنهم ينفقون"]] },
   { surah: 31, from: 17, to: 19, title: "عزم الأمور", petals: [["31:17", "وأمر بالمعروف وانه عن المنكر"], ["31:17", "واصبر على ما أصابك"], ["31:18", "ولا تصعر خدك للناس"], ["31:18", "ولا تمش فى الأرض مرحا"], ["31:19", "واقصد فى مشيك"], ["31:19", "واغضض من صوتك"]] },
-  { surah: 13, from: 20, to: 22, title: "عقبى الدار", petals: [["13:20", "يوفون بعهد الله"], ["13:20", "ولا ينقضون الميثق"], ["13:21", "ويخشون ربهم"], ["13:22", "صبروا ابتغاء وجه ربهم"], ["13:22", "وأقاموا الصلوة"], ["13:22", "ويدرءون بالحسنة السيئة"]] },
+  // 2026-12-23: from 19, not 20. 13:20 opens "الذين يوفون" and describes "أولو الألباب" named in 13:19.
+  { surah: 13, from: 19, to: 22, title: "عقبى الدار", petals: [["13:20", "يوفون بعهد الله"], ["13:20", "ولا ينقضون الميثق"], ["13:21", "ويخشون ربهم"], ["13:22", "صبروا ابتغاء وجه ربهم"], ["13:22", "وأقاموا الصلوة"], ["13:22", "ويدرءون بالحسنة السيئة"]] },
   { surah: 3, from: 190, to: 191, title: "الألبب", petals: [["3:190", "واختلف اليل والنهار"], ["3:191", "يذكرون الله قيما وقعودا"], ["3:191", "ويتفكرون فى خلق السموت والأرض"], ["3:191", "ربنا ما خلقت هذا بطلا"]] },
   { surah: 2, from: 153, to: 157, title: "الصبرين", petals: [["2:153", "استعينوا بالصبر والصلوة"], ["2:155", "وبشر الصبرين"], ["2:156", "إنا لله وإنا إليه رجعون"], ["2:157", "وأولئك هم المهتدون"]] },
-  { surah: 24, from: 36, to: 38, title: "رجال", petals: [["24:36", "بالغدو والاصال"], ["24:37", "لا تلهيهم تجرة ولا بيع عن ذكر الله"], ["24:37", "يخافون يوما تتقلب فيه القلوب والأبصر"], ["24:38", "ليجزيهم الله أحسن ما عملوا"]] },
+  // 2026-12-23: from 35, not 36. 24:36 opens "في بيوت" and depends on the lamp of 24:35 for its sense.
+  { surah: 24, from: 35, to: 38, title: "رجال", petals: [["24:36", "بالغدو والاصال"], ["24:37", "لا تلهيهم تجرة ولا بيع عن ذكر الله"], ["24:37", "يخافون يوما تتقلب فيه القلوب والأبصر"], ["24:38", "ليجزيهم الله أحسن ما عملوا"]] },
   { surah: 41, from: 33, to: 35, title: "أحسن قولا", petals: [["41:33", "دعا إلى الله"], ["41:33", "وعمل صلحا"], ["41:34", "ادفع بالتى هى أحسن"], ["41:35", "إلا الذين صبروا"]] },
   { surah: 17, from: 23, to: 24, title: "إحسنا", petals: [["17:23", "ألا تعبدوا إلا إياه"], ["17:23", "فلا تقل لهما أف"], ["17:23", "وقل لهما قولا كريما"], ["17:24", "واخفض لهما جناح الذل من الرحمة"], ["17:24", "وقل رب ارحمهما"]] },
 ];
@@ -199,8 +205,8 @@ export const FLOWER_PASSAGES = [
 // Ramadan Reels (k1..k4, only in Ramadan): fasting, the night prayer, giving, Laylat al-Qadr. Passages only, the text comes from the Tanzil file.
 export const RAMADAN_PASSAGES = [
   [2, 183, 183],
-  [2, 185, 185],
-  [2, 186, 186],
+  // 2026-12-23: 2:185 and 2:186 were two entries, which split one passage over two days. Merged.
+  [2, 185, 186],
   [2, 177, 177],
   [44, 1, 6],
   [97, 1, 5],
@@ -210,8 +216,8 @@ export const RAMADAN_PASSAGES = [
   [32, 15, 17],
   [25, 63, 67],
   [3, 133, 136],
-  [3, 17, 17],
-  [51, 17, 18],
+  [3, 16, 17], // was 3:17, which is a list of accusative nouns with no verb: it continues 3:16 and cannot stand alone
+  [51, 15, 18], // was 51:17-18, which opens "كانوا" (the righteous, named in 51:15)
   [39, 9, 9],
   [2, 261, 261],
   [2, 274, 274],
