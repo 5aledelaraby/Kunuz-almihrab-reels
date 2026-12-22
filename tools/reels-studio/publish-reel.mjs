@@ -111,6 +111,10 @@ const NAMES = {
 
 // ---- state / duplicate prevention ----
 const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : { reels: [] };
+// The theme of the newest Reel in the log, so this Reel does not land on the same one (see pickTheme in scenes.mjs).
+// Older entries have no theme field; then there is nothing to avoid and the choice is free.
+const PREV_THEME =
+  [...(state.reels ?? [])].sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? ""))).find((r) => r.theme)?.theme ?? "";
 if (state.reels.some((r) => r.key === key && r.status === "published")) {
   log("already published for this slot; nothing to do");
   process.exit(0);
@@ -255,6 +259,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     TO: String(to),
     RECITER: String(reciter),
     FOOTAGE_SEED: String(n + attempt),
+    PREV_THEME,
     AI_PICTURES: budget.allowed ? "1" : "0",
     TR_JSON: en ? JSON.stringify(en.tr) : "",
   });
@@ -285,7 +290,9 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   if (checks.some(([, ok]) => !ok)) continue;
   const usedFile = path.join(dir, "footage-used.json");
   const clips = existsSync(usedFile) ? JSON.parse(readFileSync(usedFile, "utf8")) : undefined;
-  result = { surah, from, to, reciter, template, video, meas, en, clips };
+  // cine.mjs prints the theme it chose; the log keeps it so the next Reel can avoid it
+  const theme = String(r.stdout).match(/^theme ([a-z]+),/m)?.[1];
+  result = { surah, from, to, reciter, template, video, meas, en, clips, theme };
 }
 if (!result) {
   console.error("no passage passed the quality gate");
@@ -331,6 +338,7 @@ const entry = {
   to: result.to,
   reciter: result.reciter,
   template: result.template,
+  theme: result.theme,
   clips: result.clips,
   loudness: result.meas.loudnessLufs,
   at: new Date().toISOString(),

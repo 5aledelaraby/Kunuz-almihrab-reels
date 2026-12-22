@@ -6,7 +6,7 @@ const THEMES = [
   ["sea", /\b(sea|ocean|beach|coast|waves?|bay|island|shore)\b/i, "aerial view of turquoise ocean waves breaking on a wild coast"],
   ["water", /river|waterfall|lake|stream|creek|water/i, "a majestic waterfall in a lush valley, soft mist and sun rays"],
   ["flowers", /flower|rose|bloom|petal|lavender|blossom|tulip/i, "macro of a flower with morning dew, soft light"],
-  ["creatures", /bird|flamingo|bee\b|duck|horse|camel|deer|fish|butterfl|animal|swan|turtle/i, "a flock of birds flying over calm water at sunrise"],
+  ["creatures", /\b(bird|birds|flamingo|flamingos|bee|bees|duck|ducks|horse|horses|camel|camels|deer|fish|butterfl\w*|animal|animals|swan|swans|turtle|eagle|eagles|parrot|parrots|macaw|macaws|frog|frogs|toad|toads|scorpion|scorpions|chameleon|chameleons|gecko|geckos|lizard|lizards|reptile|reptiles|owl|owls|snake|snakes|ant|ants|beetle|beetles)\b/i, "a flock of birds flying over calm water at sunrise"],
   ["desert", /desert|dune|arid|canyon/i, "endless golden sand dunes with long shadows at sunset"],
   ["snow", /snow|ice|winter|glacier|frozen/i, "snow covered mountain peaks above the clouds at dawn"],
   ["rain", /rain|drop|storm|lightning/i, "rain drops on green leaves, dramatic soft light"],
@@ -16,10 +16,34 @@ const THEMES = [
   ["wonders", /./, "a breathtaking natural wonder, epic aerial landscape"],
 ];
 
+// The height of a clip's file, read from its url (...-2160.mp4, ...-video-1080.mp4). 0 when the url does not say.
+export function clipHeight(clip) {
+  const m = /-(\d{3,4})\.mp4$/.exec(clip.url ?? "");
+  return m ? Number(m[1]) : 0;
+}
+
+// Sharpest first, so a theme's cycle starts with its 2160 clips and the soft 720 ones only come up late in the cycle.
+export function bySharpness(clips) {
+  return [...clips].sort((a, b) => clipHeight(b) - clipHeight(a) || String(a.id).localeCompare(String(b.id)));
+}
+
 export function themedClips(registry) {
   const groups = new Map(THEMES.map(([name]) => [name, []]));
   for (const c of registry) groups.get(THEMES.find(([, re]) => re.test(c.title))[0]).push(c);
-  return THEMES.map(([name, , prompt]) => ({ name, prompt, clips: groups.get(name) })).filter((t) => t.clips.length >= 2);
+  return THEMES.map(([name, , prompt]) => ({ name, prompt, clips: bySharpness(groups.get(name)) })).filter((t) => t.clips.length >= 2);
+}
+
+// Which theme a Reel uses. Only themes with enough clips for the Reel's cuts are candidates, so a Reel never asks a
+// small theme for more backgrounds than it has; the previous Reel's theme is left out while another theme fits, so two
+// Reels in a row do not look the same. When no theme is big enough, the biggest one is used rather than a smaller one.
+// Deterministic in the Reel number: the same Reel always gets the same theme.
+export function pickTheme(themes, seed, need, prev) {
+  if (!themes.length) return null;
+  const fits = themes.filter((t) => t.clips.length >= need);
+  const pool = fits.length ? fits : [themes.reduce((a, b) => (b.clips.length > a.clips.length ? b : a))];
+  const fresh = pool.filter((t) => t.name !== prev);
+  const pick = fresh.length ? fresh : pool;
+  return pick[seed % pick.length];
 }
 
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);

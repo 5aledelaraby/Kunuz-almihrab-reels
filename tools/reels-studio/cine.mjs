@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
 import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
-import { themedClips, walk, spread, TRANSITIONS, TEXT_TOPS, MOVES } from "./scenes.mjs";
+import { themedClips, walk, spread, pickTheme, TRANSITIONS, TEXT_TOPS, MOVES } from "./scenes.mjs";
 import { aiImage } from "./ai-image.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -135,7 +135,12 @@ cuts.push(total);
 const N = cuts.length - 1;
 
 const themes = themedClips(loadRegistry(repo));
-const theme = themes[seed % themes.length];
+// publish-reel.mjs decides from the day's budget (tools/shared/budget.mjs); a standalone run keeps the old rule.
+const useAi = process.env.AI_PICTURES === undefined ? seed % 2 === 0 : process.env.AI_PICTURES === "1";
+// The theme has to fill this Reel's cuts from its own clips; an AI Reel only needs the theme's prompt, so it can use any theme.
+// PREV_THEME is the theme of the last Reel that was published, so two Reels in a row do not land on the same one.
+const theme = pickTheme(themes, seed, useAi ? 1 : N, process.env.PREV_THEME || "");
+if (!theme) fail("no theme has enough clips");
 const turn = Math.floor(seed / themes.length);
 const scenes = [];
 const used = [];
@@ -149,8 +154,6 @@ const AI_VARIATIONS = [
   "dramatic storm light", "calm blue hour", "long exposure with soft motion",
   "strong foreground leading the eye",
 ];
-// publish-reel.mjs decides from the day's budget (tools/shared/budget.mjs); a standalone run keeps the old rule.
-const useAi = process.env.AI_PICTURES === undefined ? seed % 2 === 0 : process.env.AI_PICTURES === "1";
 if (useAi) {
   for (let i = 0; i < Math.min(N, MAX_AI_STILLS); i++) {
     const prompt = `${theme.prompt}, ${AI_VARIATIONS[(seed + i) % AI_VARIATIONS.length]}`;
@@ -194,8 +197,8 @@ for (let i = 0; i < N; i++) {
   const z = move === "out" ? `${1 + amount}-${amount}*${p}` : move === "in" ? `1+${amount}*${p}` : `${1 + amount}`;
   const x = move === "left" ? `(iw-1080)*(1-${p})` : move === "right" ? `(iw-1080)*${p}` : "(iw-1080)/2";
   const y = move === "up" ? `(ih-1920)*(1-${p})` : "(ih-1920)/2";
-  F.push(`[${i}:v]fps=30,trim=duration=${L},setpts=PTS-STARTPTS,crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=1080:1920,` +
-    `scale=w='trunc(540*(${z}))*2':h='trunc(960*(${z}))*2':eval=frame:out_range=tv,crop=1080:1920:x='${x}':y='${y}',eq=brightness=-0.07:saturation=1.08:contrast=1.04,format=yuv420p,setsar=1,settb=AVTB[c${i}]`);
+  F.push(`[${i}:v]fps=30,trim=duration=${L},setpts=PTS-STARTPTS,crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=1080:1920:flags=lanczos,` +
+    `scale=w='trunc(540*(${z}))*2':h='trunc(960*(${z}))*2':eval=frame:flags=lanczos:out_range=tv,crop=1080:1920:x='${x}':y='${y}',eq=brightness=-0.07:saturation=1.08:contrast=1.04,format=yuv420p,setsar=1,settb=AVTB[c${i}]`);
 }
 let last = "c0";
 for (let i = 1; i < N; i++) {
