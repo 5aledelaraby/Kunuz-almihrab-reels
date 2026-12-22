@@ -172,6 +172,9 @@ if (!scenes.length) fail("no background could be made");
 const seq = spread(scenes, N, seed);
 const transition = TRANSITIONS[seed % TRANSITIONS.length];
 console.log(`theme ${theme.name}, transition ${transition}, ${N} scenes from ${scenes.length}, ${n} phrases`);
+// Also on stderr: publish-reel.mjs keeps a successful render's stderr, so this survives in the run log and says
+// whether the backgrounds were AI pictures or footage clips.
+console.error(`backgrounds: ${N} cuts, ${scenes.length} pictures, ${used.join(",") || "none"}`);
 writeFileSync(path.join(out, "footage-used.json"), JSON.stringify(used));
 
 const args = ["-y", "-v", "error"];
