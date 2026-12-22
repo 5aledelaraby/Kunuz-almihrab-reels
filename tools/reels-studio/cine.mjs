@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
 import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
-import { themedClips, walk, spread, pickTheme, TRANSITION, CROSSFADE, TEXT_TOPS, MOVES } from "./scenes.mjs";
+import { themedClips, walk, spread, pickTheme, TRANSITION, CROSSFADE, TEXT_TOPS, MOVES, TEXT_RISE_PX, TEXT_RISE_SEC, textFadeIn } from "./scenes.mjs";
 import { aiImage } from "./ai-image.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -207,10 +207,17 @@ for (let i = 1; i < N; i++) {
   last = "x" + i;
 }
 cards.forEach((c, i) => {
-  const a = i ? c.start - 0.1 : 0.15, b = i < n - 1 ? cards[i + 1].start - 0.1 : total - 0.1;
-  const d = Math.min(0.3, (b - a) / 3);
-  F.push(`[${N + i}:v]loop=loop=-1:size=1,fps=30,trim=duration=${total},format=rgba,fade=t=in:st=${a.toFixed(2)}:d=${d.toFixed(2)}:alpha=1,fade=t=out:st=${(b - d).toFixed(2)}:d=${d.toFixed(2)}:alpha=1[t${i}]`);
-  F.push(`[${last}][t${i}]overlay=enable='between(t,${a.toFixed(2)},${b.toFixed(2)})'[o${i}]`);
+  // The phrase arrives softly (see textFadeIn in scenes.mjs): the opening phrase fades in inside the silence before
+  // the recitation, later phrases arrive at full opacity and carry the rise instead. The fade-out at the end of a
+  // phrase is unchanged.
+  const a = i ? c.start - 0.1 : 0.0, b = i < n - 1 ? cards[i + 1].start - 0.1 : total - 0.1;
+  const OUT = Math.min(0.3, (b - a) / 3);
+  const IN = textFadeIn(i, c.start, a);
+  const rise = `min((t-${a.toFixed(2)})/${TEXT_RISE_SEC},1)`;
+  F.push(`[${N + i}:v]loop=loop=-1:size=1,fps=30,trim=duration=${total},format=rgba` +
+    (IN > 0 ? `,fade=t=in:st=${a.toFixed(2)}:d=${IN.toFixed(2)}:alpha=1` : "") +
+    `,fade=t=out:st=${(b - OUT).toFixed(2)}:d=${OUT.toFixed(2)}:alpha=1[t${i}]`);
+  F.push(`[${last}][t${i}]overlay=enable='between(t,${a.toFixed(2)},${b.toFixed(2)})':x=0:y='(1-${rise})*(1-${rise})*${TEXT_RISE_PX}'[o${i}]`);
   last = "o" + i;
 });
 F.push(`[${last}][${N + n}:v]overlay,fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6,format=yuv420p[v]`);

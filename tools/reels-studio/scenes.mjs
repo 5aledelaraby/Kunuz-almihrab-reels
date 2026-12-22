@@ -76,3 +76,17 @@ export const TRANSITION = "fade";
 export const CROSSFADE = 0.5;
 export const TEXT_TOPS = [640, 420, 880, 560, 760]; // px from the top of the 1920 frame
 export const MOVES = ["in", "out", "left", "right", "up"];
+
+// How a phrase's text layer arrives. Owner's decision 2026-12-23: it must never be partly faded while it is being
+// read, and two phrases must never be on screen together. The opening phrase has the 0.4 s of silence in front of the
+// recitation to itself, so it fades in there; every later phrase's layer opens only 0.1 s before its first word, so it
+// arrives at full opacity at once. Both carry the same small rise, which is motion rather than transparency.
+export const TEXT_RISE_PX = 18;
+export const TEXT_RISE_SEC = 0.4;
+
+// Length of the fade-in for one phrase, in seconds: 0 means it arrives at full opacity. `start` is the phrase's first
+// word, `windowStart` the moment its text layer opens.
+export function textFadeIn(index, start, windowStart) {
+  if (index > 0) return 0;
+  return Math.min(0.45, Math.max(0.1, start - windowStart));
+}

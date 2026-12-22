@@ -179,6 +179,20 @@ test("footage registry: every clip has a source page, a licence, a verification 
   assert.equal(a.filter((x) => b.includes(x)).length, 0);
 });
 
+test("text entrance: the opening phrase fades in before the recitation, later phrases are never partly faded", async () => {
+  const { textFadeIn, TEXT_RISE_PX, TEXT_RISE_SEC } = await import("../tools/reels-studio/scenes.mjs");
+  // the render leaves 0.4 s of silence in front of the first phrase: the fade uses it and ends on the first word
+  assert.equal(textFadeIn(0, 0.4, 0), 0.4);
+  assert.equal(textFadeIn(0, 0.9, 0.4), 0.45, "the fade never runs longer than 0.45 s");
+  assert.equal(textFadeIn(0, 0.3, 0.2), 0.1, "and never shorter than 0.1 s");
+  // every later phrase opens only 0.1 s before its first word, so it arrives at full opacity instead of fading
+  assert.equal(textFadeIn(1, 12, 11.9), 0);
+  assert.equal(textFadeIn(7, 30, 29.9), 0);
+  // the rise is motion, not transparency, and it is small enough to read as arrival
+  assert.ok(TEXT_RISE_SEC > 0 && TEXT_RISE_SEC <= 0.5);
+  assert.ok(TEXT_RISE_PX > 0 && TEXT_RISE_PX <= 24);
+});
+
 test("AI disclosure: a Reel is labelled only when the render really made AI stills", async () => {
   const { aiLabel, AI_LABEL_FIELD, GRAPH_VERSION } = await import("../tools/shared/ai-label.mjs");
   assert.equal(AI_LABEL_FIELD, "is_ai_generated");
