@@ -133,7 +133,7 @@ export const MOODS = [
   { name: "awe", re: /سبح|الحمد|خلق|السماوات|الأرض|آيات|عظيم|كبري|أكبر|تبارك|الملك|العرش/, clause: "a vast, awe-struck mood, everything larger than the eye" },
   { name: "warning", re: /عذاب|نار|أليم|خسر|كفر|أنذر|ينذر|حساب|شديد|زلزل|هلك|دمر|قهر/, clause: "a stark, unforgiving mood, nothing soft in the frame" },
   { name: "patience", re: /صبر|صابر|أجر|لا تحزن|معكم|معنا|ابتل|فتن|ثبت|توكل/, clause: "a quiet, steady mood that holds still" },
-  { name: "night", re: /ليل|فجر|سحر|قيام|سجد|ذكر|تهجد|أسحار/, clause: "a hushed mood, as if the world is asleep" },
+  { name: "night", re: /ليل|فجر|سحر|قيام|سجد|ذكر|تهجد|أسحار/, clause: "a hushed, inward mood, quiet as a held breath" },
   { name: "provision", re: /رزق|ماء|نبات|ثمر|أنزل|مطر|زرع|نخل|حب|فاكهة/, clause: "a generous, growing mood, the land giving" },
 ];
 
