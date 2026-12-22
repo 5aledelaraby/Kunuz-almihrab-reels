@@ -1,5 +1,6 @@
 // Optional AI backgrounds: Cloudflare Workers AI (FLUX.2 klein). Runs only when CF_ACCOUNT_ID and CF_AI_TOKEN exist
 // (free daily allocation: 10,000 neurons). Any failure returns null and the Reel uses the Mixkit clips instead.
+import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 const MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
@@ -27,7 +28,12 @@ export async function aiImage(prompt, file, seed) {
       return null;
     }
     writeFileSync(file, Buffer.from(image, "base64"));
-    return file;
+    // The model answers with a JPEG, which is full-range (pc). Every other background in a Reel is a video clip
+    // in limited range, and a full-range still makes the encoder write yuvj420p, which the quality gate refuses
+    // (that is what happened to every AI Reel before 2026-12-22). One re-encode to PNG puts it in the same world.
+    const limited = file.replace(/\.jpe?g$/, ".png");
+    execFileSync("ffmpeg", ["-y", "-v", "error", "-i", file, limited]);
+    return limited;
   } catch (e) {
     console.error("ai image unavailable: " + e.name);
     return null;
