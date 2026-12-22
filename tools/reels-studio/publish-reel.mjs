@@ -255,6 +255,9 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     log("render failed:", String(r.stderr || r.stdout).slice(-600));
     continue;
   }
+  // The child's stderr holds what it reported without failing the render (an AI picture it could not make,
+  // for one). Keeping it out of the log is why a silent fallback to the clips stayed invisible.
+  if (r.stderr && r.stderr.trim()) log("render notes:", r.stderr.trim().slice(-400));
   const video = path.join(dir, `${template}.mp4`);
   const m = sh("node", [path.join(repo, "tools/reels-studio/measure.mjs"), video]);
   if (m.status !== 0) {

@@ -17,8 +17,15 @@ export async function aiImage(prompt, file, seed) {
     const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${id}/ai/run/${MODEL}`, {
       method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(120000),
     });
-    const image = res.ok ? (await res.json())?.result?.image : null;
-    if (!image) { console.error("ai image unavailable: HTTP " + res.status); return null; }
+    const body = await res.json().catch(() => null);
+    const image = res.ok ? body?.result?.image : null;
+    if (!image) {
+      // Cloudflare's own reason is the only way to tell a bad token from a model that is not enabled on the
+      // account, so it goes to stderr with the status instead of being reduced to a number.
+      const why = body?.errors?.[0]?.message ?? body?.error?.message ?? "";
+      console.error(`ai image unavailable: HTTP ${res.status}${why ? " - " + String(why).slice(0, 200) : ""}`);
+      return null;
+    }
     writeFileSync(file, Buffer.from(image, "base64"));
     return file;
   } catch (e) {
