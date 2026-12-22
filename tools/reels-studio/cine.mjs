@@ -145,6 +145,10 @@ if (!theme) fail("no theme has enough clips");
 const turn = Math.floor(seed / themes.length);
 const scenes = [];
 const used = [];
+// Local clips instead of the library, for comparing his own footage with the stock render (own-clips branch only).
+// CLIPS_DIR is a comma-separated list of prepared 1080x1920 files; when it is set the theme's clips and the AI
+// pictures are both skipped, so the comparison changes the footage and nothing else.
+const ownClips = (process.env.CLIPS_DIR ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 // AI backgrounds: one picture per scene, each with its own prompt, so nothing repeats inside a Reel.
 // MAX_AI_STILLS keeps a Reel inside the free Workers AI daily allocation; a Reel with more scenes than that,
 // or a picture that fails, tops up from the video clips instead of showing the same picture twice.
@@ -155,7 +159,7 @@ const AI_VARIATIONS = [
   "dramatic storm light", "calm blue hour", "long exposure with soft motion",
   "strong foreground leading the eye",
 ];
-if (useAi) {
+if (!ownClips.length && useAi) {
   for (let i = 0; i < Math.min(N, MAX_AI_STILLS); i++) {
     const prompt = `${theme.prompt}, ${AI_VARIATIONS[(seed + i) % AI_VARIATIONS.length]}`;
     const f = await aiImage(prompt, path.join(work, `ai${i}.jpg`), seed * 100 + i);
@@ -163,6 +167,13 @@ if (useAi) {
     scenes.push({ file: f, still: true });
   }
   if (scenes.length) used.push("ai:" + theme.name);
+}
+if (ownClips.length) {
+  for (const f of ownClips) {
+    if (scenes.length === N) break;
+    scenes.push({ file: f });
+    used.push(path.basename(f));
+  }
 }
 if (scenes.length < N) {
   const cand = walk(theme.clips, turn, N - scenes.length + 3);
