@@ -195,7 +195,7 @@ for (let i = 0; i < N; i++) {
   const x = move === "left" ? `(iw-1080)*(1-${p})` : move === "right" ? `(iw-1080)*${p}` : "(iw-1080)/2";
   const y = move === "up" ? `(ih-1920)*(1-${p})` : "(ih-1920)/2";
   F.push(`[${i}:v]fps=30,trim=duration=${L},setpts=PTS-STARTPTS,crop='min(iw,ih*9/16)':'min(ih,iw*16/9)',scale=1080:1920,` +
-    `scale=w='trunc(540*(${z}))*2':h='trunc(960*(${z}))*2':eval=frame,crop=1080:1920:x='${x}':y='${y}',eq=brightness=-0.07:saturation=1.08:contrast=1.04,format=yuv420p,setsar=1,settb=AVTB[c${i}]`);
+    `scale=w='trunc(540*(${z}))*2':h='trunc(960*(${z}))*2':eval=frame:out_range=tv,crop=1080:1920:x='${x}':y='${y}',eq=brightness=-0.07:saturation=1.08:contrast=1.04,format=yuv420p,setsar=1,settb=AVTB[c${i}]`);
 }
 let last = "c0";
 for (let i = 1; i < N; i++) {
