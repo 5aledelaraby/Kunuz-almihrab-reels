@@ -387,3 +387,49 @@ test("footage: no decorative-pattern clips in the library", async () => {
   assert.equal(reg.filter((c) => c.category === "islamic").length, 0);
   assert.ok(!reg.some((c) => /geometric|arabesque|pattern|ornament/i.test(c.title)));
 });
+
+test("frame: the Facebook mark is gone, the designer credit stays", () => {
+  // Owner's decisions, 2026-12-23: the blue Facebook mark (#1877F2) comes out of the Reel for good, and the
+  // "Designed by ..." line stays. Both live in tools/reels-studio/labels.mjs now.
+  const labels = readFileSync(path.join(root, "tools/reels-studio/labels.mjs"), "utf8");
+  const cine = readFileSync(path.join(root, "tools/reels-studio/cine.mjs"), "utf8");
+  assert.ok(!/#1877F2/i.test(labels + cine), "the Facebook logo is drawn again");
+  assert.ok(/Designed by KHALED ELARABY/.test(labels), "the designer credit was dropped");
+  assert.ok(/kunuzalmihrab\.com/.test(labels), "the footer keeps the site address");
+  assert.ok(/كنوز المحراب/.test(labels), "the footer keeps the page name");
+});
+
+test("reference on screen: surah name and ayah number, in Arabic and in English", async () => {
+  const { passageRef, ayahCard, footer } = await import("../tools/reels-studio/labels.mjs");
+  // Arabic Reels: Arabic surah name from data/surah-names.json, Arabic-Indic digits
+  assert.equal(passageRef("ar", "الأعلى", 2, 2), "سورة الأعلى · الآية ٢");
+  assert.equal(passageRef("ar", "الأعلى", 1, 9), "سورة الأعلى · الآيات ١–٩");
+  assert.equal(passageRef("ar", "البقرة", 255, 255), "سورة البقرة · الآية ٢٥٥");
+  // English Reels: the Quran Foundation chapter name, Latin digits
+  assert.equal(passageRef("en", "Al-A'la", 2, 2), "Surah Al-A'la · Ayah 2");
+  assert.equal(passageRef("en", "Al-A'la", 1, 9), "Surah Al-A'la · Ayat 1–9");
+  // a surah with no name shows the ayah part alone rather than a broken line
+  assert.equal(passageRef("ar", "", 2, 2), "الآية ٢");
+  assert.equal(passageRef("en", "", 2, 2), "Ayah 2");
+  // the reference is the only line under the ayah (owner's choice, 2026-12-23), and the footer is unchanged
+  const card = ayahCard({ lang: "ar", text: "ٱلَّذِى خَلَقَ فَسَوَّىٰ", en: "", ayah: 2, name: "الأعلى" });
+  assert.ok(card.includes("سورة الأعلى · الآية ٢"));
+  assert.ok(!card.includes(">الآية ٢<"), "the bare ayah number is gone");
+  const f = footer();
+  assert.ok(f.includes("kunuzalmihrab.com") && f.includes("كنوز المحراب") && f.includes("Designed by KHALED ELARABY"));
+  assert.ok(!f.includes("سورة"), "the footer carries no reference");
+});
+
+test("long ayat: the card grows, the reference stays on one line, nothing reaches the footer", async () => {
+  const g = await import("../tools/reels-studio/labels.mjs");
+  // the card stops 60 px above the footer, so the reference line can never be drawn over it
+  assert.ok(g.CARD_BOTTOM_LIMIT < g.FOOTER_TOP, "the card's lowest point stays above the footer");
+  assert.ok(g.FOOTER_TOP - g.CARD_BOTTOM_LIMIT >= 40, "and leaves it room to breathe");
+  // a long ayah starts higher, but never under Facebook's top overlay
+  assert.ok(g.CARD_MIN_TOP > 270, "the card never starts under the top overlay");
+  // the reference shrinks to stay on one line, and the floor stays readable
+  assert.ok(g.REF_FONT_FLOOR >= 18 && g.REF_FONT_FLOOR < g.REF_FONT_START);
+  // the card keeps its old height as a minimum, so a short ayah does not move
+  assert.equal(g.CARD_MIN_HEIGHT, 480);
+});
+

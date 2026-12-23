@@ -1,5 +1,5 @@
 // Renders one Reel: the ayat phrase by phrase with the recitation, over cinematic backgrounds.
-// usage: node cine.mjs <outDir>   env: SURAH FROM TO RECITER("ea:<folder>") FOOTAGE_SEED TR_JSON
+// usage: node cine.mjs <outDir>   env: SURAH FROM TO RECITER("ea:<folder>") FOOTAGE_SEED TR_JSON EN_SURAH
 // Writes <outDir>/cine.mp4 and footage-used.json. Quran text comes only from the Tanzil file and is never changed.
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -10,6 +10,7 @@ import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
 import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
 import { themedClips, walk, spread, pickTheme, TRANSITION, CROSSFADE, TEXT_TOPS, MOVES, TEXT_RISE_PX, TEXT_RISE_SEC, textFadeIn } from "./scenes.mjs";
 import { aiImage } from "./ai-image.mjs";
+import { ayahCard, footer, fitCard, CARD_BOTTOM_LIMIT, CARD_MIN_HEIGHT, CARD_MIN_TOP, REF_FONT_START, REF_FONT_FLOOR } from "./labels.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const { chromium } = createRequire(path.join(repo, "package.json"))("playwright");
@@ -24,6 +25,13 @@ if (!reciter.startsWith("ea:")) fail("only EveryAyah reciters are supported");
 const folder = reciter.slice(3);
 const seed = Number(process.env.FOOTAGE_SEED ?? 0);
 const TR = process.env.TR_JSON ? JSON.parse(process.env.TR_JSON) : null;
+// The reference on screen needs the surah's name: Arabic from data/surah-names.json, English from the Quran Foundation
+// chapter name publish-reel.mjs already fetches for the English Reels (EN_SURAH). The reference sits under the ayah
+// (owner's choice, 2026-12-23); see tools/reels-studio/labels.mjs.
+const lang = TR ? "en" : "ar";
+const surahName = lang === "en"
+  ? (process.env.EN_SURAH ?? "")
+  : (JSON.parse(readFileSync(path.join(repo, "data/surah-names.json"), "utf8")).find((x) => x.number === surah)?.nameArabic ?? "");
 const PRE = 0.4;
 
 const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
@@ -77,19 +85,16 @@ console.log("text integrity: OK");
 const n = cards.length;
 const top = TR ? 560 : TEXT_TOPS[seed % TEXT_TOPS.length];
 const font = (p) => "file://" + path.join(repo, "node_modules/@fontsource", p);
-const AD = (x) => String(x).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const css = `@font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
 @font-face{font-family:P;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2")})}
 @font-face{font-family:I;src:url(${font("../@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")})}
 html,body{margin:0;width:1080px;height:1920px;overflow:hidden}body{position:relative;color:#fff}
 .sh{position:absolute;left:-120px;width:1320px;top:${top - 40}px;height:${TR ? 900 : 560}px;background:radial-gradient(closest-side,rgba(0,0,0,.55),rgba(0,0,0,0))}
-.box{position:absolute;left:70px;width:940px;top:${top}px;height:480px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+.box{position:absolute;left:70px;width:940px;top:${top}px;min-height:${CARD_MIN_HEIGHT}px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
 text-shadow:0 0 6px rgba(0,0,0,.95),0 2px 10px rgba(0,0,0,.95),0 0 30px rgba(0,0,0,.8)}
 .v{font-family:Q;line-height:2.1;max-width:940px;-webkit-text-stroke:1px #fff}.n{font-family:P;font-size:30px;opacity:.85;margin-top:14px}
 .en{font-family:I,sans-serif;font-size:42px;line-height:1.4;direction:ltr;margin-top:30px}
 .f{position:absolute;left:0;width:1080px;top:1500px;display:flex;flex-direction:column;align-items:center;gap:12px;font-family:P,sans-serif;text-shadow:0 2px 8px rgba(0,0,0,.9);opacity:.85}`;
-const fb = `<svg width="34" height="34" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.4 24v-8.6h2.9l.5-3.4h-3.4V9.8c0-.97.4-1.8 1.9-1.8h1.6V5.1c-.3 0-1.3-.1-2.4-.1-2.5 0-4.1 1.5-4.1 4.2v2.7H7.6v3.4h2.8V24z"/></svg>`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
 async function shot(body, file) {
@@ -97,32 +102,17 @@ async function shot(body, file) {
   writeFileSync(html, `<!doctype html><html dir="rtl"><meta charset="utf-8"><style>${css}</style><body>${body}</body></html>`);
   await page.goto("file://" + html);
   await page.evaluate(async () => { await Promise.all([document.fonts.load("74px Q", "ب"), document.fonts.load("30px P", "ب")]); await document.fonts.ready; });
-  // shrink long text until it fits its box
-  await page.evaluate((en) => {
-    const b = document.querySelector(".box"), v = document.querySelector(".v"), e = document.querySelector(".en");
-    if (!v) return;
-    let s = en ? 62 : 74, es = 42;
-    v.style.fontSize = s + "px";
-    // one line when it fits; otherwise balanced lines, with each bracket kept on the line of its word
-    v.style.whiteSpace = "nowrap";
-    v.style.width = "max-content";
-    v.style.maxWidth = "none";
-    while (v.offsetWidth > 940 && s > 56) v.style.fontSize = (s -= 2) + "px";
-    if (v.offsetWidth > 940) {
-      v.style.width = "auto";
-      v.style.whiteSpace = "normal";
-      v.style.textWrap = "balance";
-      v.style.maxWidth = "940px";
-      const w = v.textContent.split(" ");
-      v.innerHTML = w.map((x, i) => (i === 0 || i === w.length - 1 ? `<span style="white-space:nowrap">${x}</span>` : x)).join(" ");
-    }
-    while (b.scrollHeight > b.clientHeight && s > 34) { v.style.fontSize = (s -= 3) + "px"; if (e && es > 28) e.style.fontSize = (es -= 2) + "px"; }
-  }, !!TR);
+  // Fit the card: the ayah shrinks to fit, the reference line never wraps, and neither ever reaches the footer.
+  const fit = await page.evaluate(fitCard, { en: !!TR, start: top, bottom: CARD_BOTTOM_LIMIT, minHeight: CARD_MIN_HEIGHT, minTop: CARD_MIN_TOP, refStart: REF_FONT_START, refFloor: REF_FONT_FLOOR });
+  if (fit?.over > 0) console.error(`text does not fit above the footer: ${fit.over}px over at ${fit.font}px, top ${fit.top}`);
+  if (fit && fit.refFont < REF_FONT_START) console.error(`reference line shrunk to ${fit.refFont}px to stay on one line`);
   await page.screenshot({ path: file, omitBackground: true });
 }
 for (const [i, c] of cards.entries())
-  await shot(`<div class="sh"></div><div class="box"><div class="v">﴿${esc(c.text)}﴾</div>${c.en ? `<div class="en">${esc(c.en)}</div>` : ""}<div class="n">${c.en ? "Ayah " + c.ayah : "الآية " + AD(c.ayah)}</div></div>`, path.join(work, `t${i}.png`));
-await shot(`<div class="f"><div style="direction:ltr;font-size:36px">kunuzalmihrab.com</div><div style="display:flex;gap:12px;align-items:center;font-size:28px">${fb}<span>كنوز المحراب</span></div><div style="direction:ltr;font-size:19px;letter-spacing:1.5px;opacity:.7">Designed by KHALED ELARABY</div></div>`, path.join(work, "footer.png"));
+  await shot(ayahCard({ lang, text: c.text, en: c.en, ayah: c.ayah, name: surahName }), path.join(work, `t${i}.png`));
+// The footer carries the site address, the page name and the designer credit. The blue Facebook mark that used to
+// sit next to the page name was removed on 2026-12-23 and tests/content.test.mjs keeps it out.
+await shot(footer(), path.join(work, "footer.png"));
 await browser.close();
 
 // scenes: a new background with a new phrase, but never faster than every 3.5 s

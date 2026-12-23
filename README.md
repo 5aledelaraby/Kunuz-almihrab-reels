@@ -70,7 +70,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 
 ## Frame (all Reels)
 
-Facebook covers the top ~270 px and the bottom third of a Reel with its own buttons and caption, so the brand header (Hijri date, logo, name, site address in colours) sits at y 260-490, the passage and surah line stay above y ~1450, and the bottom third is only a soft fade. Light templates (`lt` in a template's config) get a darker header colour.
+Facebook covers the top ~270 px and the bottom third of a Reel with its own buttons and caption, so the passage stays above y ~1450 and the footer sits at y 1500: the site address (`kunuzalmihrab.com`), the page name (كنوز المحراب) and the small designer credit. Under the ayah there is one small line naming the surah and the ayah (`سورة الأعلى · الآية ٢`, and `Surah Al-A'la · Ayah 2` on the English Reels), in Arabic-Indic digits on the Arabic Reels. The wording lives in `tools/reels-studio/labels.mjs`. That line never wraps: it shrinks to fit, down to 20 px. A long ayah grows the card downwards and, if it still needs room, the card starts higher, but the card never reaches past y 1440 so it can never touch the footer at y 1500. A blue Facebook mark was drawn next to the page name until 2026-12-23; the owner asked for it to be removed, so no platform mark is burned into a Reel (`tests/content.test.mjs` keeps it out).
 
 ## English Reels (2026-12-20)
 
