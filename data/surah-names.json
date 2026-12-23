@@ -16,6 +16,10 @@
   "nameArabic": "النساء"
  },
  {
+  "number": 5,
+  "nameArabic": "المائدة"
+ },
+ {
   "number": 6,
   "nameArabic": "الأنعام"
  },
@@ -52,6 +56,10 @@
   "nameArabic": "ابراهيم"
  },
  {
+  "number": 15,
+  "nameArabic": "الحجر"
+ },
+ {
   "number": 16,
   "nameArabic": "النحل"
  },
@@ -74,6 +82,10 @@
  {
   "number": 21,
   "nameArabic": "الأنبياء"
+ },
+ {
+  "number": 22,
+  "nameArabic": "الحج"
  },
  {
   "number": 23,
@@ -120,12 +132,24 @@
   "nameArabic": "الأحزاب"
  },
  {
+  "number": 34,
+  "nameArabic": "سبإ"
+ },
+ {
+  "number": 35,
+  "nameArabic": "فاطر"
+ },
+ {
   "number": 36,
   "nameArabic": "يس"
  },
  {
   "number": 37,
   "nameArabic": "الصافات"
+ },
+ {
+  "number": 38,
+  "nameArabic": "ص"
  },
  {
   "number": 39,
@@ -144,8 +168,16 @@
   "nameArabic": "الشورى"
  },
  {
+  "number": 43,
+  "nameArabic": "الزخرف"
+ },
+ {
   "number": 44,
   "nameArabic": "الدخان"
+ },
+ {
+  "number": 45,
+  "nameArabic": "الجاثية"
  },
  {
   "number": 46,
@@ -172,6 +204,10 @@
   "nameArabic": "الذاريات"
  },
  {
+  "number": 52,
+  "nameArabic": "الطور"
+ },
+ {
   "number": 53,
   "nameArabic": "النجم"
  },
@@ -184,12 +220,36 @@
   "nameArabic": "الرحمن"
  },
  {
+  "number": 56,
+  "nameArabic": "الواقعة"
+ },
+ {
   "number": 57,
   "nameArabic": "الحديد"
  },
  {
+  "number": 58,
+  "nameArabic": "المجادلة"
+ },
+ {
   "number": 59,
   "nameArabic": "الحشر"
+ },
+ {
+  "number": 60,
+  "nameArabic": "الممتحنة"
+ },
+ {
+  "number": 61,
+  "nameArabic": "الصف"
+ },
+ {
+  "number": 62,
+  "nameArabic": "الجمعة"
+ },
+ {
+  "number": 63,
+  "nameArabic": "المنافقون"
  },
  {
   "number": 64,
@@ -208,16 +268,44 @@
   "nameArabic": "الملك"
  },
  {
+  "number": 68,
+  "nameArabic": "القلم"
+ },
+ {
+  "number": 69,
+  "nameArabic": "الحاقة"
+ },
+ {
+  "number": 70,
+  "nameArabic": "المعارج"
+ },
+ {
   "number": 71,
   "nameArabic": "نوح"
+ },
+ {
+  "number": 72,
+  "nameArabic": "الجن"
  },
  {
   "number": 73,
   "nameArabic": "المزمل"
  },
  {
+  "number": 74,
+  "nameArabic": "المدثر"
+ },
+ {
+  "number": 75,
+  "nameArabic": "القيامة"
+ },
+ {
   "number": 76,
   "nameArabic": "الإنسان"
+ },
+ {
+  "number": 77,
+  "nameArabic": "المرسلات"
  },
  {
   "number": 78,
@@ -228,6 +316,10 @@
   "nameArabic": "النازعات"
  },
  {
+  "number": 80,
+  "nameArabic": "عبس"
+ },
+ {
   "number": 81,
   "nameArabic": "التكوير"
  },
@@ -236,12 +328,36 @@
   "nameArabic": "الإنفطار"
  },
  {
+  "number": 83,
+  "nameArabic": "المطففين"
+ },
+ {
+  "number": 84,
+  "nameArabic": "الإنشقاق"
+ },
+ {
+  "number": 85,
+  "nameArabic": "البروج"
+ },
+ {
+  "number": 86,
+  "nameArabic": "الطارق"
+ },
+ {
   "number": 87,
   "nameArabic": "الأعلى"
  },
  {
+  "number": 88,
+  "nameArabic": "الغاشية"
+ },
+ {
   "number": 89,
   "nameArabic": "الفجر"
+ },
+ {
+  "number": 90,
+  "nameArabic": "البلد"
  },
  {
   "number": 91,
@@ -278,6 +394,10 @@
  {
   "number": 99,
   "nameArabic": "الزلزلة"
+ },
+ {
+  "number": 100,
+  "nameArabic": "العاديات"
  },
  {
   "number": 101,
