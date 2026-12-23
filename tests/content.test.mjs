@@ -79,6 +79,15 @@ test("the planning estimate matches the measured recitation", async () => {
   assert.ok(!fitsTheReel(tanzil, 2, 255, 255, "ea:Husary_64kbps"), "2:255 at 2.37 s a word does not fit");
 });
 
+// 2026-12-23: the planning check measures the recitation instead of estimating it. The network path is exercised by
+// the run itself; here we pin the two things that must not drift: the limit, and the null that means "fall back".
+test("the measured length keeps the same 90 second limit and falls back cleanly", async () => {
+  const { measurePassageSeconds, REEL_LIMIT_SECONDS } = await import("../tools/reels-studio/audio-length.mjs");
+  assert.equal(REEL_LIMIT_SECONDS, 90, "Facebook's Reels limit");
+  assert.equal(measurePassageSeconds({ surah: 2, from: 285, to: 286, reciter: "not-an-everyayah-reciter", cacheDir: "/tmp/x" }), null);
+  assert.equal(measurePassageSeconds({ surah: 2, from: 285, to: 286, reciter: undefined, cacheDir: "/tmp/x" }), null);
+});
+
 test("every language has every field and a name for every Prophet", () => {
   assert.ok(LANGS.length >= 8);
   for (const L of LANGS) {

@@ -14,6 +14,7 @@ import { AI_REELS_PER_DAY, aiBudget } from "../shared/budget.mjs";
 import { AI_LABEL_FIELD, GRAPH_VERSION, aiLabel } from "../shared/ai-label.mjs";
 import { trimLog } from "../shared/log.mjs";
 import { passageWords, estimatedSeconds, MAX_ESTIMATED_SECONDS } from "./passage-length.mjs";
+import { measurePassageSeconds, REEL_LIMIT_SECONDS } from "./audio-length.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
@@ -247,10 +248,17 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   let pick = null, skipped = 0;
   for (let k = 0; k < PASSAGES.length; k++) {
     const cand = PASSAGES[(PN + attempt + k) % PASSAGES.length];
-    const words = passageWords(tanzil, cand[0], cand[1], cand[2]);
-    const estimate = estimatedSeconds(tanzil, cand[0], cand[1], cand[2], reciter);
-    if (estimate > MAX_ESTIMATED_SECONDS) {
-      if (skipped < 4) log(`skip ${cand[0]}:${cand[1]}-${cand[2]}: about ${estimate} s with ${reciter} (${words} words), over the limit`);
+    // Measure the recitation rather than estimate it: the same files the renderer will download, timed. Only when a
+    // download or probe fails does it fall back to the word estimate, which is deliberately pessimistic.
+    const measured = measurePassageSeconds({ surah: cand[0], from: cand[1], to: cand[2], reciter, cacheDir: path.join(out, "audio") });
+    const over = measured !== null
+      ? measured > REEL_LIMIT_SECONDS
+      : estimatedSeconds(tanzil, cand[0], cand[1], cand[2], reciter) > MAX_ESTIMATED_SECONDS;
+    if (over) {
+      if (skipped < 4) {
+        const how = measured !== null ? `${measured} s measured` : `${estimatedSeconds(tanzil, cand[0], cand[1], cand[2], reciter)} s estimated`;
+        log(`skip ${cand[0]}:${cand[1]}-${cand[2]}: ${how} with ${reciter}, over ${REEL_LIMIT_SECONDS} s`);
+      }
       skipped++;
       continue;
     }
