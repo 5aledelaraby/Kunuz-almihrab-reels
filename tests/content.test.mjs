@@ -400,37 +400,36 @@ test("frame: the Facebook mark is gone, the designer credit stays", () => {
 });
 
 test("reference on screen: surah name and ayah number, in Arabic and in English", async () => {
-  const { passageRef, ayahNumber, ayahCard, footer } = await import("../tools/reels-studio/labels.mjs");
+  const { passageRef, ayahCard, footer } = await import("../tools/reels-studio/labels.mjs");
   // Arabic Reels: Arabic surah name from data/surah-names.json, Arabic-Indic digits
   assert.equal(passageRef("ar", "الأعلى", 2, 2), "سورة الأعلى · الآية ٢");
   assert.equal(passageRef("ar", "الأعلى", 1, 9), "سورة الأعلى · الآيات ١–٩");
   assert.equal(passageRef("ar", "البقرة", 255, 255), "سورة البقرة · الآية ٢٥٥");
-  assert.equal(ayahNumber("ar", 255), "الآية ٢٥٥");
   // English Reels: the Quran Foundation chapter name, Latin digits
   assert.equal(passageRef("en", "Al-A'la", 2, 2), "Surah Al-A'la · Ayah 2");
   assert.equal(passageRef("en", "Al-A'la", 1, 9), "Surah Al-A'la · Ayat 1–9");
-  assert.equal(ayahNumber("en", 255), "Ayah 255");
   // a surah with no name shows the ayah part alone rather than a broken line
   assert.equal(passageRef("ar", "", 2, 2), "الآية ٢");
   assert.equal(passageRef("en", "", 2, 2), "Ayah 2");
+  // the reference is the only line under the ayah (owner's choice, 2026-12-23), and the footer is unchanged
+  const card = ayahCard({ lang: "ar", text: "ٱلَّذِى خَلَقَ فَسَوَّىٰ", en: "", ayah: 2, name: "الأعلى" });
+  assert.ok(card.includes("سورة الأعلى · الآية ٢"));
+  assert.ok(!card.includes(">الآية ٢<"), "the bare ayah number is gone");
+  const f = footer();
+  assert.ok(f.includes("kunuzalmihrab.com") && f.includes("كنوز المحراب") && f.includes("Designed by KHALED ELARABY"));
+  assert.ok(!f.includes("سورة"), "the footer carries no reference");
 });
 
-test("reference layout: under the ayah (A) or in the footer (B)", async () => {
-  const { ayahCard, footer } = await import("../tools/reels-studio/labels.mjs");
-  const card = { lang: "ar", text: "ٱلَّذِى خَلَقَ فَسَوَّىٰ", en: "", ayah: 2, name: "الأعلى" };
-  // A: the reference replaces the bare ayah number under the ayah
-  const a = ayahCard({ ...card, mode: "under" });
-  assert.ok(a.includes("سورة الأعلى · الآية ٢"), "A puts the reference under the ayah");
-  assert.ok(!a.includes(">الآية ٢<"), "A drops the bare ayah number");
-  // B: the ayah number stays under the ayah and the passage reference moves to the footer
-  const b = ayahCard({ ...card, mode: "footer" });
-  assert.ok(b.includes(">الآية ٢<"), "B keeps the ayah number under the ayah");
-  assert.ok(!b.includes("سورة"), "B keeps the surah name out of the card");
-  assert.ok(footer({ lang: "ar", mode: "footer", name: "الأعلى", from: 1, to: 2 }).includes("سورة الأعلى · الآيات ١–٢"));
-  assert.ok(!footer({ lang: "ar", mode: "under", name: "الأعلى", from: 1, to: 2 }).includes("سورة"));
-  // both layouts keep the rest of the footer exactly as it was
-  for (const mode of ["under", "footer"]) {
-    const f = footer({ lang: "ar", mode, name: "الأعلى", from: 1, to: 2 });
-    assert.ok(f.includes("kunuzalmihrab.com") && f.includes("كنوز المحراب") && f.includes("Designed by KHALED ELARABY"));
-  }
+test("long ayat: the card grows, the reference stays on one line, nothing reaches the footer", async () => {
+  const g = await import("../tools/reels-studio/labels.mjs");
+  // the card stops 60 px above the footer, so the reference line can never be drawn over it
+  assert.ok(g.CARD_BOTTOM_LIMIT < g.FOOTER_TOP, "the card's lowest point stays above the footer");
+  assert.ok(g.FOOTER_TOP - g.CARD_BOTTOM_LIMIT >= 40, "and leaves it room to breathe");
+  // a long ayah starts higher, but never under Facebook's top overlay
+  assert.ok(g.CARD_MIN_TOP > 270, "the card never starts under the top overlay");
+  // the reference shrinks to stay on one line, and the floor stays readable
+  assert.ok(g.REF_FONT_FLOOR >= 18 && g.REF_FONT_FLOOR < g.REF_FONT_START);
+  // the card keeps its old height as a minimum, so a short ayah does not move
+  assert.equal(g.CARD_MIN_HEIGHT, 480);
 });
+
