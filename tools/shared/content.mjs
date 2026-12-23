@@ -130,7 +130,6 @@ export const SELECTED_PASSAGES = [
   [102, 1, 8],
   [104, 1, 9],
   [89, 27, 30],
-  [57, 1, 6],
   [24, 35, 35],
   [17, 23, 24],
   [23, 1, 11],
@@ -140,12 +139,10 @@ export const SELECTED_PASSAGES = [
   [112, 1, 4],
   [9, 128, 129],
   [20, 1, 8],
-  [31, 13, 19],
   [33, 35, 35],
   [33, 41, 44],
   [36, 78, 83],
   [39, 53, 55],
-  [49, 10, 13],
   [73, 1, 8],
   [76, 5, 12],
   [81, 1, 14],
@@ -179,8 +176,11 @@ export const TAFSIR_AYAT = [[2,152],[2,153],[2,186],[3,139],[13,28],[94,5],[94,6
 // Passages for the "flower" Reels: a title and short phrases of the passage that open as petals while it is recited.
 // Every title and phrase is a run of words of the ayah itself (checked by tests and again by the renderer, which stops
 // when one is not found); the phrases are typed here in the Tanzil spelling. Nothing is explained or interpreted.
+// 2026-12-23: five passages were removed because no reciter can finish them inside 90 seconds, which is Facebook's
+// limit for a Reel (error 1363128): 57:1-6 (92.5 s read by Alafasy, the fastest enabled reciter), 31:13-19, 49:10-13
+// from the selected list, and 25:63-70 and 24:35-38 here. Splitting them across two Reels was rejected: it would
+// reintroduce exactly the mid-meaning truncation the lists were just corrected for.
 export const FLOWER_PASSAGES = [
-  { surah: 25, from: 63, to: 70, title: "عباد الرحمن", petals: [["25:63", "يمشون على الأرض هونا"], ["25:64", "يبيتون لربهم سجدا وقيما"], ["25:65", "ربنا اصرف عنا عذاب جهنم"], ["25:67", "لم يسرفوا ولم يقتروا"], ["25:68", "لا يدعون مع الله إلها ءاخر"], ["25:70", "تاب وءامن وعمل عملا صلحا"]] },
   { surah: 23, from: 1, to: 11, title: "المؤمنون", petals: [["23:1", "قد أفلح المؤمنون"], ["23:2", "في صلاتهم خشعون"], ["23:3", "عن اللغو معرضون"], ["23:4", "للزكوة فعلون"], ["23:5", "لفروجهم حفظون"], ["23:8", "لأمنتهم وعهدهم رعون"], ["23:9", "على صلوتهم يحافظون"], ["23:11", "يرثون الفردوس"]] },
   { surah: 3, from: 133, to: 136, title: "للمتقين", petals: [["3:133", "وسارعوا إلى مغفرة من ربكم"], ["3:134", "والكظمين الغيظ والعافين عن الناس"], ["3:135", "فاستغفروا لذنوبهم"]] },
   { surah: 8, from: 2, to: 4, title: "المؤمنون", petals: [["8:2", "إذا ذكر الله وجلت قلوبهم"], ["8:3", "يقيمون الصلوة"], ["8:4", "هم المؤمنون حقا"]] },
@@ -196,8 +196,6 @@ export const FLOWER_PASSAGES = [
   { surah: 13, from: 19, to: 22, title: "عقبى الدار", petals: [["13:20", "يوفون بعهد الله"], ["13:20", "ولا ينقضون الميثق"], ["13:21", "ويخشون ربهم"], ["13:22", "صبروا ابتغاء وجه ربهم"], ["13:22", "وأقاموا الصلوة"], ["13:22", "ويدرءون بالحسنة السيئة"]] },
   { surah: 3, from: 190, to: 191, title: "الألبب", petals: [["3:190", "واختلف اليل والنهار"], ["3:191", "يذكرون الله قيما وقعودا"], ["3:191", "ويتفكرون فى خلق السموت والأرض"], ["3:191", "ربنا ما خلقت هذا بطلا"]] },
   { surah: 2, from: 153, to: 157, title: "الصبرين", petals: [["2:153", "استعينوا بالصبر والصلوة"], ["2:155", "وبشر الصبرين"], ["2:156", "إنا لله وإنا إليه رجعون"], ["2:157", "وأولئك هم المهتدون"]] },
-  // 2026-12-23: from 35, not 36. 24:36 opens "في بيوت" and depends on the lamp of 24:35 for its sense.
-  { surah: 24, from: 35, to: 38, title: "رجال", petals: [["24:36", "بالغدو والاصال"], ["24:37", "لا تلهيهم تجرة ولا بيع عن ذكر الله"], ["24:37", "يخافون يوما تتقلب فيه القلوب والأبصر"], ["24:38", "ليجزيهم الله أحسن ما عملوا"]] },
   { surah: 41, from: 33, to: 35, title: "أحسن قولا", petals: [["41:33", "دعا إلى الله"], ["41:33", "وعمل صلحا"], ["41:34", "ادفع بالتى هى أحسن"], ["41:35", "إلا الذين صبروا"]] },
   { surah: 17, from: 23, to: 24, title: "إحسنا", petals: [["17:23", "ألا تعبدوا إلا إياه"], ["17:23", "فلا تقل لهما أف"], ["17:23", "وقل لهما قولا كريما"], ["17:24", "واخفض لهما جناح الذل من الرحمة"], ["17:24", "وقل رب ارحمهما"]] },
 ];
