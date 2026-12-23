@@ -59,18 +59,24 @@ test("no list splits a passage across two entries", () => {
 });
 
 // 2026-12-23: a passage that is too long must be stepped over at planning time, not discovered after a full render.
-test("the planning estimate reproduces what the render actually did", async () => {
+// The pace is the reciter's, so the same passage fits with one reciter and not with another. The cases below are the
+// measured audio durations from EveryAyah, not estimates: 45.7 s, 90.0 s and 111.5 s.
+test("the planning estimate matches the measured recitation", async () => {
   const { passageWords, estimatedSeconds, fitsTheReel, MAX_ESTIMATED_SECONDS } = await import("../tools/reels-studio/passage-length.mjs");
   const tanzil = readFileSync(path.join(root, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
     .split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("|"))
     .map(([s, a, ...t]) => ({ surah: Number(s), ayah: Number(a), text: t.join("|") }));
-  // 87:1-9 rendered under the 90 s limit on 2026-12-23; 55:1-13 and 78:1-16 both came back over it.
+  assert.ok(MAX_ESTIMATED_SECONDS < 90, "the estimate must stay under the gate, which is Facebook's limit too");
+  // 87:1-9 read by Alafasy took 45.7 s and published; the estimate must let it through.
   assert.equal(passageWords(tanzil, 87, 1, 9), 38);
-  assert.ok(fitsTheReel(tanzil, 87, 1, 9), "87:1-9 must be estimated to fit");
-  assert.ok(!fitsTheReel(tanzil, 55, 1, 13), "55:1-13 must be estimated not to fit");
-  assert.ok(!fitsTheReel(tanzil, 78, 1, 16), "78:1-16 must be estimated not to fit");
-  assert.ok(MAX_ESTIMATED_SECONDS < 90, "the estimate must stay under the gate's own limit");
-  assert.ok(estimatedSeconds(tanzil, 87, 1, 9) < 90 && estimatedSeconds(tanzil, 55, 1, 13) > 88);
+  assert.ok(estimatedSeconds(tanzil, 87, 1, 9, "ea:Alafasy_128kbps") <= 50, "87:1-9 with Alafasy is a 46 s recitation");
+  assert.ok(fitsTheReel(tanzil, 87, 1, 9, "ea:Alafasy_128kbps"));
+  // 55:1-13 read by Husary 64k took 111.5 s and the gate refused it; 78:1-16 read by Minshawy took 90.0 s.
+  assert.ok(!fitsTheReel(tanzil, 55, 1, 13, "ea:Husary_64kbps"), "55:1-13 with Husary is 111 s");
+  assert.ok(!fitsTheReel(tanzil, 78, 1, 16, "ea:Minshawy_Murattal_128kbps"), "78:1-16 with Minshawy is 90 s, at the limit");
+  // Ayat al-Kursi must be able to post: 50 words, about 60 s with Alafasy, over the limit with a slow reciter.
+  assert.ok(fitsTheReel(tanzil, 2, 255, 255, "ea:Alafasy_128kbps"), "2:255 must fit with a fast reciter");
+  assert.ok(!fitsTheReel(tanzil, 2, 255, 255, "ea:Husary_64kbps"), "2:255 at 2.37 s a word does not fit");
 });
 
 test("every language has every field and a name for every Prophet", () => {

@@ -237,13 +237,20 @@ if (IS_TEST) {
 for (let attempt = 0; attempt < 6 && !result; attempt++) {
   // The passage is the first one from this point in the rotation that is estimated to fit the 90 s gate. A passage that
   // is too long is stepped over here, before anything is rendered, instead of being discovered after a full render.
+  // The reciter is chosen first, because the recitation's pace is the reciter's: the same passage fits or does not
+  // depending on who reads it.
+  let reciter = RECITERS[(n * RECITER_STEP + 1 + attempt) % RECITERS.length];
+  // A/B tests 2026-12-20 (find out whether the dropouts depend on the reciter or on quiet pauses)
+  if (TEST_RECITER[slot]) reciter = TEST_RECITER[slot];
+  if (IS_EN) reciter = EN.reader;
+  if (FIXED[slot]) reciter = FIXED[slot].reciter;
   let pick = null, skipped = 0;
   for (let k = 0; k < PASSAGES.length; k++) {
     const cand = PASSAGES[(PN + attempt + k) % PASSAGES.length];
     const words = passageWords(tanzil, cand[0], cand[1], cand[2]);
-    const estimate = estimatedSeconds(tanzil, cand[0], cand[1], cand[2]);
+    const estimate = estimatedSeconds(tanzil, cand[0], cand[1], cand[2], reciter);
     if (estimate > MAX_ESTIMATED_SECONDS) {
-      if (skipped < 4) log(`skip ${cand[0]}:${cand[1]}-${cand[2]}: about ${estimate} s of recitation (${words} words), over the limit`);
+      if (skipped < 4) log(`skip ${cand[0]}:${cand[1]}-${cand[2]}: about ${estimate} s with ${reciter} (${words} words), over the limit`);
       skipped++;
       continue;
     }
@@ -256,11 +263,6 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   }
   if (skipped) log(`stepped over ${skipped} passage(s) that would not fit`);
   const [surah, from, to] = pick;
-  let reciter = RECITERS[(n * RECITER_STEP + 1 + attempt) % RECITERS.length];
-  // A/B tests 2026-12-20 (find out whether the dropouts depend on the reciter or on quiet pauses)
-  if (TEST_RECITER[slot]) reciter = TEST_RECITER[slot];
-  if (IS_EN) reciter = EN.reader;
-  if (FIXED[slot]) reciter = FIXED[slot].reciter;
   const template = "cine";
   let en = null;
   if (IS_EN) {
