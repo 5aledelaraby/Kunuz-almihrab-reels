@@ -58,6 +58,21 @@ test("no list splits a passage across two entries", () => {
   }
 });
 
+// 2026-12-23: a passage that is too long must be stepped over at planning time, not discovered after a full render.
+test("the planning estimate reproduces what the render actually did", async () => {
+  const { passageWords, estimatedSeconds, fitsTheReel, MAX_ESTIMATED_SECONDS } = await import("../tools/reels-studio/passage-length.mjs");
+  const tanzil = readFileSync(path.join(root, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
+    .split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("|"))
+    .map(([s, a, ...t]) => ({ surah: Number(s), ayah: Number(a), text: t.join("|") }));
+  // 87:1-9 rendered under the 90 s limit on 2026-12-23; 55:1-13 and 78:1-16 both came back over it.
+  assert.equal(passageWords(tanzil, 87, 1, 9), 38);
+  assert.ok(fitsTheReel(tanzil, 87, 1, 9), "87:1-9 must be estimated to fit");
+  assert.ok(!fitsTheReel(tanzil, 55, 1, 13), "55:1-13 must be estimated not to fit");
+  assert.ok(!fitsTheReel(tanzil, 78, 1, 16), "78:1-16 must be estimated not to fit");
+  assert.ok(MAX_ESTIMATED_SECONDS < 90, "the estimate must stay under the gate's own limit");
+  assert.ok(estimatedSeconds(tanzil, 87, 1, 9) < 90 && estimatedSeconds(tanzil, 55, 1, 13) > 88);
+});
+
 test("every language has every field and a name for every Prophet", () => {
   assert.ok(LANGS.length >= 8);
   for (const L of LANGS) {

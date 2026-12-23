@@ -13,6 +13,7 @@ import { hijriOf, hashtags, hashtagsEn } from "./hijri.mjs";
 import { AI_REELS_PER_DAY, aiBudget } from "../shared/budget.mjs";
 import { AI_LABEL_FIELD, GRAPH_VERSION, aiLabel } from "../shared/ai-label.mjs";
 import { trimLog } from "../shared/log.mjs";
+import { passageWords, estimatedSeconds, MAX_ESTIMATED_SECONDS } from "./passage-length.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const [slot, outArg, stateArg] = process.argv.slice(2);
@@ -234,7 +235,27 @@ if (IS_TEST) {
   result = { surah: 1, from: 1, to: 1, reciter: 0, template: "audiotest", video, meas };
 }
 for (let attempt = 0; attempt < 6 && !result; attempt++) {
-  const [surah, from, to] = PASSAGES[(PN + attempt) % PASSAGES.length];
+  // The passage is the first one from this point in the rotation that is estimated to fit the 90 s gate. A passage that
+  // is too long is stepped over here, before anything is rendered, instead of being discovered after a full render.
+  let pick = null, skipped = 0;
+  for (let k = 0; k < PASSAGES.length; k++) {
+    const cand = PASSAGES[(PN + attempt + k) % PASSAGES.length];
+    const words = passageWords(tanzil, cand[0], cand[1], cand[2]);
+    const estimate = estimatedSeconds(tanzil, cand[0], cand[1], cand[2]);
+    if (estimate > MAX_ESTIMATED_SECONDS) {
+      if (skipped < 4) log(`skip ${cand[0]}:${cand[1]}-${cand[2]}: about ${estimate} s of recitation (${words} words), over the limit`);
+      skipped++;
+      continue;
+    }
+    pick = cand;
+    break;
+  }
+  if (!pick) {
+    log(`no passage in this list is estimated to fit ${MAX_ESTIMATED_SECONDS} s; nothing to render`);
+    break;
+  }
+  if (skipped) log(`stepped over ${skipped} passage(s) that would not fit`);
+  const [surah, from, to] = pick;
   let reciter = RECITERS[(n * RECITER_STEP + 1 + attempt) % RECITERS.length];
   // A/B tests 2026-12-20 (find out whether the dropouts depend on the reciter or on quiet pauses)
   if (TEST_RECITER[slot]) reciter = TEST_RECITER[slot];
