@@ -89,7 +89,6 @@ text-shadow:0 0 6px rgba(0,0,0,.95),0 2px 10px rgba(0,0,0,.95),0 0 30px rgba(0,0
 .v{font-family:Q;line-height:2.1;max-width:940px;-webkit-text-stroke:1px #fff}.n{font-family:P;font-size:30px;opacity:.85;margin-top:14px}
 .en{font-family:I,sans-serif;font-size:42px;line-height:1.4;direction:ltr;margin-top:30px}
 .f{position:absolute;left:0;width:1080px;top:1500px;display:flex;flex-direction:column;align-items:center;gap:12px;font-family:P,sans-serif;text-shadow:0 2px 8px rgba(0,0,0,.9);opacity:.85}`;
-const fb = `<svg width="34" height="34" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1877F2"/><path fill="#fff" d="M13.4 24v-8.6h2.9l.5-3.4h-3.4V9.8c0-.97.4-1.8 1.9-1.8h1.6V5.1c-.3 0-1.3-.1-2.4-.1-2.5 0-4.1 1.5-4.1 4.2v2.7H7.6v3.4h2.8V24z"/></svg>`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
 async function shot(body, file) {
@@ -122,7 +121,10 @@ async function shot(body, file) {
 }
 for (const [i, c] of cards.entries())
   await shot(`<div class="sh"></div><div class="box"><div class="v">﴿${esc(c.text)}﴾</div>${c.en ? `<div class="en">${esc(c.en)}</div>` : ""}<div class="n">${c.en ? "Ayah " + c.ayah : "الآية " + AD(c.ayah)}</div></div>`, path.join(work, `t${i}.png`));
-await shot(`<div class="f"><div style="direction:ltr;font-size:36px">kunuzalmihrab.com</div><div style="display:flex;gap:12px;align-items:center;font-size:28px">${fb}<span>كنوز المحراب</span></div><div style="direction:ltr;font-size:19px;letter-spacing:1.5px;opacity:.7">Designed by KHALED ELARABY</div></div>`, path.join(work, "footer.png"));
+// The footer carries the site address and the page name, nothing else. The blue Facebook mark and a small English
+// designer credit line were drawn here until 2026-12-23; the owner asked for both to go, so no platform mark is
+// burned into a Reel any more (tests/content.test.mjs keeps them out).
+await shot(`<div class="f"><div style="direction:ltr;font-size:36px">kunuzalmihrab.com</div><div style="font-size:28px">كنوز المحراب</div></div>`, path.join(work, "footer.png"));
 await browser.close();
 
 // scenes: a new background with a new phrase, but never faster than every 3.5 s

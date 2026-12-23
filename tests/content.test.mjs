@@ -387,3 +387,13 @@ test("footage: no decorative-pattern clips in the library", async () => {
   assert.equal(reg.filter((c) => c.category === "islamic").length, 0);
   assert.ok(!reg.some((c) => /geometric|arabesque|pattern|ornament/i.test(c.title)));
 });
+
+test("frame: no platform logo and no designer credit are burned into a Reel", () => {
+  // Owner's request, 2026-12-23: take the Facebook logo out of the Reel. The footer draws only the site address and
+  // the page name; the blue Facebook mark (#1877F2) and the "Designed by ..." line must not come back.
+  const cine = readFileSync(path.join(root, "tools/reels-studio/cine.mjs"), "utf8");
+  assert.ok(!/#1877F2/i.test(cine), "the Facebook logo is drawn again");
+  assert.ok(!/Designed by/i.test(cine), "the designer credit is drawn again");
+  assert.ok(/kunuzalmihrab\.com/.test(cine), "the footer keeps the site address");
+  assert.ok(/كنوز المحراب/.test(cine), "the footer keeps the page name");
+});
