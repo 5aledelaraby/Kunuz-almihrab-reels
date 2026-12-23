@@ -29,19 +29,31 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # 2026-12-23: the first run made the pictures and then died here, because the runner image has no ffmpeg and
+      # ai-image.mjs calls it to convert the returned JPEG to PNG. reels.yml already installs it; this workflow did not.
+      - name: Install ffmpeg
+        run: |
+          grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ | xargs -r sudo rm -f
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -1
       - name: render the stills
         env:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
         run: node tools/reels-studio/ai-preview.mjs ai-preview
+      # Runs even when the render step failed, so a failure keeps its evidence (the JPEGs that were made, the
+      # prompts, whatever the script wrote) instead of dying with the runner. Added 2026-12-23 after the first run
+      # spent its quota and published nothing.
       - name: publish them to the ai-preview branch
+        if: always()
         run: |
           set -e
           git config user.name "Instinct Agent"
           git config user.email "agent@instinct.com"
           git checkout --orphan ai-preview-work 2>/dev/null || git checkout ai-preview-work
           git rm -r --cached . >/dev/null 2>&1 || true
-          git add -f ai-preview
+          git add -f ai-preview || true
+          if git diff --cached --quiet; then echo "nothing to publish"; exit 0; fi
           git commit -q -m "AI prompt preview $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           git push -f origin HEAD:ai-preview
           echo "published to the ai-preview branch"
