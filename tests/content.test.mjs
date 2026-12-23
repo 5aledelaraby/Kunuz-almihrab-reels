@@ -388,12 +388,49 @@ test("footage: no decorative-pattern clips in the library", async () => {
   assert.ok(!reg.some((c) => /geometric|arabesque|pattern|ornament/i.test(c.title)));
 });
 
-test("frame: no platform logo and no designer credit are burned into a Reel", () => {
-  // Owner's request, 2026-12-23: take the Facebook logo out of the Reel. The footer draws only the site address and
-  // the page name; the blue Facebook mark (#1877F2) and the "Designed by ..." line must not come back.
+test("frame: the Facebook mark is gone, the designer credit stays", () => {
+  // Owner's decisions, 2026-12-23: the blue Facebook mark (#1877F2) comes out of the Reel for good, and the
+  // "Designed by ..." line stays. Both live in tools/reels-studio/labels.mjs now.
+  const labels = readFileSync(path.join(root, "tools/reels-studio/labels.mjs"), "utf8");
   const cine = readFileSync(path.join(root, "tools/reels-studio/cine.mjs"), "utf8");
-  assert.ok(!/#1877F2/i.test(cine), "the Facebook logo is drawn again");
-  assert.ok(!/Designed by/i.test(cine), "the designer credit is drawn again");
-  assert.ok(/kunuzalmihrab\.com/.test(cine), "the footer keeps the site address");
-  assert.ok(/كنوز المحراب/.test(cine), "the footer keeps the page name");
+  assert.ok(!/#1877F2/i.test(labels + cine), "the Facebook logo is drawn again");
+  assert.ok(/Designed by KHALED ELARABY/.test(labels), "the designer credit was dropped");
+  assert.ok(/kunuzalmihrab\.com/.test(labels), "the footer keeps the site address");
+  assert.ok(/كنوز المحراب/.test(labels), "the footer keeps the page name");
+});
+
+test("reference on screen: surah name and ayah number, in Arabic and in English", async () => {
+  const { passageRef, ayahNumber, ayahCard, footer } = await import("../tools/reels-studio/labels.mjs");
+  // Arabic Reels: Arabic surah name from data/surah-names.json, Arabic-Indic digits
+  assert.equal(passageRef("ar", "الأعلى", 2, 2), "سورة الأعلى · الآية ٢");
+  assert.equal(passageRef("ar", "الأعلى", 1, 9), "سورة الأعلى · الآيات ١–٩");
+  assert.equal(passageRef("ar", "البقرة", 255, 255), "سورة البقرة · الآية ٢٥٥");
+  assert.equal(ayahNumber("ar", 255), "الآية ٢٥٥");
+  // English Reels: the Quran Foundation chapter name, Latin digits
+  assert.equal(passageRef("en", "Al-A'la", 2, 2), "Surah Al-A'la · Ayah 2");
+  assert.equal(passageRef("en", "Al-A'la", 1, 9), "Surah Al-A'la · Ayat 1–9");
+  assert.equal(ayahNumber("en", 255), "Ayah 255");
+  // a surah with no name shows the ayah part alone rather than a broken line
+  assert.equal(passageRef("ar", "", 2, 2), "الآية ٢");
+  assert.equal(passageRef("en", "", 2, 2), "Ayah 2");
+});
+
+test("reference layout: under the ayah (A) or in the footer (B)", async () => {
+  const { ayahCard, footer } = await import("../tools/reels-studio/labels.mjs");
+  const card = { lang: "ar", text: "ٱلَّذِى خَلَقَ فَسَوَّىٰ", en: "", ayah: 2, name: "الأعلى" };
+  // A: the reference replaces the bare ayah number under the ayah
+  const a = ayahCard({ ...card, mode: "under" });
+  assert.ok(a.includes("سورة الأعلى · الآية ٢"), "A puts the reference under the ayah");
+  assert.ok(!a.includes(">الآية ٢<"), "A drops the bare ayah number");
+  // B: the ayah number stays under the ayah and the passage reference moves to the footer
+  const b = ayahCard({ ...card, mode: "footer" });
+  assert.ok(b.includes(">الآية ٢<"), "B keeps the ayah number under the ayah");
+  assert.ok(!b.includes("سورة"), "B keeps the surah name out of the card");
+  assert.ok(footer({ lang: "ar", mode: "footer", name: "الأعلى", from: 1, to: 2 }).includes("سورة الأعلى · الآيات ١–٢"));
+  assert.ok(!footer({ lang: "ar", mode: "under", name: "الأعلى", from: 1, to: 2 }).includes("سورة"));
+  // both layouts keep the rest of the footer exactly as it was
+  for (const mode of ["under", "footer"]) {
+    const f = footer({ lang: "ar", mode, name: "الأعلى", from: 1, to: 2 });
+    assert.ok(f.includes("kunuzalmihrab.com") && f.includes("كنوز المحراب") && f.includes("Designed by KHALED ELARABY"));
+  }
 });

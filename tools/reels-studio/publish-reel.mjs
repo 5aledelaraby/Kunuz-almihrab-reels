@@ -294,6 +294,7 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     PREV_THEME,
     AI_PICTURES: budget.allowed ? "1" : "0",
     TR_JSON: en ? JSON.stringify(en.tr) : "",
+    EN_SURAH: en ? en.name : "",
   });
   if (r.status !== 0) {
     log("render failed:", String(r.stderr || r.stdout).slice(-600));

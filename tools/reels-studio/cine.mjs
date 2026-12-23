@@ -1,5 +1,5 @@
 // Renders one Reel: the ayat phrase by phrase with the recitation, over cinematic backgrounds.
-// usage: node cine.mjs <outDir>   env: SURAH FROM TO RECITER("ea:<folder>") FOOTAGE_SEED TR_JSON
+// usage: node cine.mjs <outDir>   env: SURAH FROM TO RECITER("ea:<folder>") FOOTAGE_SEED TR_JSON EN_SURAH REF_MODE
 // Writes <outDir>/cine.mp4 and footage-used.json. Quran text comes only from the Tanzil file and is never changed.
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -10,6 +10,7 @@ import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
 import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
 import { themedClips, walk, spread, pickTheme, TRANSITION, CROSSFADE, TEXT_TOPS, MOVES, TEXT_RISE_PX, TEXT_RISE_SEC, textFadeIn } from "./scenes.mjs";
 import { aiImage } from "./ai-image.mjs";
+import { AD, esc, ayahCard, footer, REF_MODES } from "./labels.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const { chromium } = createRequire(path.join(repo, "package.json"))("playwright");
@@ -24,6 +25,14 @@ if (!reciter.startsWith("ea:")) fail("only EveryAyah reciters are supported");
 const folder = reciter.slice(3);
 const seed = Number(process.env.FOOTAGE_SEED ?? 0);
 const TR = process.env.TR_JSON ? JSON.parse(process.env.TR_JSON) : null;
+// The reference on screen needs the surah's name: Arabic from data/surah-names.json, English from the Quran Foundation
+// chapter name publish-reel.mjs already fetches for the English Reels (EN_SURAH). REF_MODE picks the layout of the
+// reference (see tools/reels-studio/labels.mjs): "under" the ayah, or "footer" in the footer with the ayah number kept.
+const lang = TR ? "en" : "ar";
+const REF_MODE = REF_MODES.includes(process.env.REF_MODE) ? process.env.REF_MODE : "under";
+const surahName = lang === "en"
+  ? (process.env.EN_SURAH ?? "")
+  : (JSON.parse(readFileSync(path.join(repo, "data/surah-names.json"), "utf8")).find((x) => x.number === surah)?.nameArabic ?? "");
 const PRE = 0.4;
 
 const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
@@ -77,8 +86,6 @@ console.log("text integrity: OK");
 const n = cards.length;
 const top = TR ? 560 : TEXT_TOPS[seed % TEXT_TOPS.length];
 const font = (p) => "file://" + path.join(repo, "node_modules/@fontsource", p);
-const AD = (x) => String(x).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const css = `@font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
 @font-face{font-family:P;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2")})}
 @font-face{font-family:I;src:url(${font("../@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")})}
@@ -120,11 +127,11 @@ async function shot(body, file) {
   await page.screenshot({ path: file, omitBackground: true });
 }
 for (const [i, c] of cards.entries())
-  await shot(`<div class="sh"></div><div class="box"><div class="v">﴿${esc(c.text)}﴾</div>${c.en ? `<div class="en">${esc(c.en)}</div>` : ""}<div class="n">${c.en ? "Ayah " + c.ayah : "الآية " + AD(c.ayah)}</div></div>`, path.join(work, `t${i}.png`));
-// The footer carries the site address and the page name, nothing else. The blue Facebook mark and a small English
-// designer credit line were drawn here until 2026-12-23; the owner asked for both to go, so no platform mark is
-// burned into a Reel any more (tests/content.test.mjs keeps them out).
-await shot(`<div class="f"><div style="direction:ltr;font-size:36px">kunuzalmihrab.com</div><div style="font-size:28px">كنوز المحراب</div></div>`, path.join(work, "footer.png"));
+  await shot(ayahCard({ lang, mode: REF_MODE, text: c.text, en: c.en, ayah: c.ayah, name: surahName }), path.join(work, `t${i}.png`));
+// The footer carries the site address, the page name and the designer credit, plus the passage reference in the
+// "footer" layout. The blue Facebook mark that used to sit next to the page name was removed on 2026-12-23 and
+// tests/content.test.mjs keeps it out.
+await shot(footer({ lang, mode: REF_MODE, name: surahName, from: FROM, to: TO }), path.join(work, "footer.png"));
 await browser.close();
 
 // scenes: a new background with a new phrase, but never faster than every 3.5 s
