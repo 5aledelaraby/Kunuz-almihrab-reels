@@ -5,6 +5,8 @@
 //   368                          the Page was blocked for posting too often (24 December 2026: 34 posts in 24 hours)
 //   4 17 32 341 613 80001        the app, the user or the Page made too many API calls
 // https://developers.facebook.com/docs/graph-api/guides/error-handling and .../overview/rate-limiting
+import { isPosted } from "../shared/log.mjs";
+
 const HOUR = 3_600_000;
 const SPAM_HOURS = [6, 12, 24]; // after the first refusal in a row, the second, and every later one
 const THROTTLE_HOURS = [1, 2, 4, 8];
@@ -18,7 +20,6 @@ export function limitKind(meta) {
   return null;
 }
 
-const isPosted = (e) => ["published", "finished-unconfirmed"].includes(e?.status);
 // entries written before 24 December 2026 have the code only inside the message
 const metaOf = (e) => e?.errorMeta ?? { code: Number(/\bcode (\d+)/.exec(e?.error ?? "")?.[1]) || null };
 
@@ -33,11 +34,14 @@ export function cooldown(entries, now = new Date()) {
   let strikes = 0;
   let last = null;
   for (const e of log) {
-    if (isPosted(e)) break;
-    const kind = e.status === "failed" ? limitKind(metaOf(e)) : null;
+    // A Story that was refused for the same reason counts too, although its Reel went through just before.
+    const story = isPosted(e) ? limitKind(e.storyErrorMeta) : null;
+    if (isPosted(e) && !story) break;
+    const kind = story ?? (e.status === "failed" ? limitKind(metaOf(e)) : null);
     if (!kind) continue;
     last ??= { kind, at: Date.parse(e.at) };
     strikes += Math.max(1, Number(e.attempts) || 1); // one entry per slot; a retried slot carries its count
+    if (story) break;
   }
   if (!last) return null;
   const steps = last.kind === "spam" ? SPAM_HOURS : THROTTLE_HOURS;

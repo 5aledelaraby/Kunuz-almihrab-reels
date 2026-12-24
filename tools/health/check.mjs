@@ -4,6 +4,7 @@
 //   3. more than half of the attempts of the last 24 hours failed.
 // Usage: node check.mjs <path to reels-log.json>. Needs FB_PAGE_TOKEN. Posts nothing.
 import { readFileSync, existsSync } from "node:fs";
+import { isPosted } from "../shared/log.mjs";
 const logFile = process.argv[2];
 const problems = [];
 const token = process.env.FB_PAGE_TOKEN?.trim();
@@ -25,7 +26,7 @@ else {
 const entries = existsSync(logFile ?? "") ? JSON.parse(readFileSync(logFile, "utf8")).reels ?? [] : [];
 const now = Date.now();
 const within = (h) => entries.filter((e) => now - Date.parse(e.at) < h * 3600_000);
-const pub = within(26).filter((e) => e.status === "published" || e.status === "finished-unconfirmed");
+const pub = within(26).filter(isPosted);
 if (pub.length === 0) problems.push("nothing was published in the last 26 hours");
 const day = within(24).filter((e) => !String(e.status).startsWith("dry"));
 const bad = day.filter((e) => e.status === "failed");

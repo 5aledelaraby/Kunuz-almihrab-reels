@@ -6,6 +6,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { cooldown } from "./limits.mjs";
+import { isTaken } from "../shared/log.mjs";
 
 // Never post closer than 90 minutes to the previous attempt: Meta answers with code 368 ("we limit how often you can
 // post") long before the daily total looks high.
@@ -24,7 +25,7 @@ export function dueSlots({ table, entries, now }) {
 
   const lastAt = Math.max(
     ...log
-      .filter((e) => ["published", "finished-unconfirmed", "failed"].includes(e.status))
+      .filter((e) => isTaken(e) || e.status === "failed")
       .map((e) => Date.parse(e.at))
       .filter(Number.isFinite),
     -Infinity,
@@ -33,7 +34,7 @@ export function dueSlots({ table, entries, now }) {
     return { due: [], why: `the last post is less than 90 minutes old (${new Date(lastAt).toISOString()})`, limited: null };
   }
 
-  const done = new Set(log.filter((e) => ["published", "finished-unconfirmed"].includes(e.status)).map((e) => e.key));
+  const done = new Set(log.filter(isTaken).map((e) => e.key));
   const fails = {};
   for (const e of log) if (e.status === "failed") fails[e.key] = (fails[e.key] ?? 0) + Number(e.attempts ?? 1);
 

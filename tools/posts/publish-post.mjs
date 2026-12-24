@@ -1,9 +1,10 @@
-// One picture post on the Facebook Page (see README.md). Usage: node publish-post.mjs <slot p1..p5> <outDir> <stateFile>
+// Makes one picture or text post, ready to publish (see README.md). Usage: node publish-post.mjs <slot p1..p5> <outDir> <stateFile>
+// It posts nothing: tools/publish/publish.mjs does, and a dry run simply leaves that step out.
 // Kinds: prophet (a Quran passage about a Prophet, Tanzil text verbatim, with a question that the passage answers)
 //        tafsir  (one ayah with its short explanation from al-Tafsir al-Muyassar, King Fahd Complex, read from
 //                 AlQuran.cloud during the run, not stored; its re-use terms are still unverified: owner decision 2026-12-19)
 //        surah   (facts about a surah from the Quran Foundation chapters API, read during the run, not stored).
-// Env: REELS_MODE (dry|publish), FB_PAGE_TOKEN, optional REELS_PAGE_ID, REELS_DATE.
+// Env: REELS_DATE (YYYY-MM-DD, the planned day).
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,7 +12,7 @@ import { createRequire } from "node:module";
 import { hijriOf, hashtags } from "../reels-studio/hijri.mjs";
 import { LANGS, intlHashtags } from "./langs.mjs";
 import { PROPHETS, TAFSIR_AYAT } from "../shared/content.mjs";
-import { trimLog } from "../shared/log.mjs";
+import { isTaken } from "../shared/log.mjs";
 import { buildQuiz } from "./quiz.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
@@ -22,15 +23,14 @@ if (!SLOTS.includes(slot) || !out || !stateFile) {
   console.error("usage: publish-post.mjs <p1..p5> <outDir> <stateFile>");
   process.exit(2);
 }
-const MODE = process.env.REELS_MODE === "publish" ? "publish" : "dry";
 const date = process.env.REELS_DATE ?? new Date().toISOString().slice(0, 10);
 const key = `post:${date}:${slot}`;
 const log = (...a) => console.log(`[posts ${key}]`, ...a);
 const AD = (n) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
 
 const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : { reels: [] };
-if (state.reels.some((r) => r.key === key && r.status === "published")) {
-  log("already published; nothing to do");
+if (state.reels.some((r) => r.key === key && isTaken(r))) {
+  log("already published, or it is not certain that it is not; nothing to do");
   process.exit(0);
 }
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
@@ -250,87 +250,7 @@ await browser.close();
 writeFileSync(path.join(out, "caption.txt"), caption);
 log(`kind ${kind}, surah ${surahNo}, image and caption ready (${caption.length} chars)`);
 
-const entry = { key, mode: MODE, kind, surah: surahNo, at: new Date().toISOString(), status: "rendered" };
-if (MODE !== "publish") {
-  entry.status = "dry-run";
-  console.log(JSON.stringify(entry));
-  process.exit(0);
-}
-
-// ---- publish: POST /{page}/photos (multipart) ----
-let token = process.env.FB_PAGE_TOKEN?.trim();
-const givenToken = token;
-if (!token) {
-  console.error("FB_PAGE_TOKEN missing");
-  process.exit(1);
-}
-const G = "https://graph.facebook.com/v25.0";
-const jf = async (url, init, what) => {
-  const res = await fetch(url, init);
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    // Keep every field Meta returns: code alone cannot tell a rate limit from a bad token.
-    const e = body?.error;
-    const meta = {
-      http: res.status,
-      code: e?.code ?? null,
-      subcode: e?.error_subcode ?? null,
-      type: e?.type ?? null,
-      userTitle: e?.error_user_title ?? null,
-      userMsg: e?.error_user_msg ?? null,
-      message: e?.message ?? null,
-      fbtraceId: e?.fbtrace_id ?? null,
-    };
-    const parts = [
-      e?.code ? `code ${e.code}` : null,
-      e?.error_subcode ? `subcode ${e.error_subcode}` : null,
-      e?.type ? `type ${e.type}` : null,
-    ].filter(Boolean);
-    const err = new Error(
-      `${what} failed (HTTP ${res.status}${parts.length ? `, ${parts.join(", ")}` : ""}): ${e?.error_user_msg ?? e?.message ?? "no message"}` +
-        (e?.fbtrace_id ? ` [fbtrace ${e.fbtrace_id}]` : ""),
-    );
-    err.meta = meta;
-    throw err;
-  }
-  return body;
-};
-try {
-  const me = await jf(`${G}/me?fields=id,name`, { headers: { Authorization: `Bearer ${token}` } }, "me");
-  let pageId = String(me.id);
-  const acc = await jf(`${G}/me/accounts?fields=id,name,access_token&limit=100`, { headers: { Authorization: `Bearer ${token}` } }, "accounts").catch(() => null);
-  if (acc?.data?.length) {
-    const wanted = process.env.REELS_PAGE_ID?.trim();
-    const hits = acc.data.filter((p) => (wanted ? p.id === wanted : /محراب|mihrab/i.test(p.name ?? "")));
-    const pick = hits.length === 1 ? hits[0] : acc.data.length === 1 ? acc.data[0] : null;
-    if (!pick) throw new Error("could not choose the Page; set REELS_PAGE_ID");
-    pageId = pick.id;
-    token = pick.access_token;
-  }
-  let r;
-  if (kind === "link") {
-    r = await jf(`${G}/${pageId}/feed`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: new URLSearchParams({ message: caption, published: "true" }) }, "feed");
-  } else {
-    const form = new FormData();
-    form.set("source", new Blob([readFileSync(png)], { type: "image/png" }), "post.png");
-    form.set("caption", caption);
-    form.set("published", "true");
-    r = await jf(`${G}/${pageId}/photos`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form }, "photo");
-  }
-  entry.postId = String(r.post_id ?? r.id);
-  entry.status = "published";
-  log("published " + entry.postId);
-} catch (e) {
-  entry.status = "failed";
-  entry.error = String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***");
-  if (e.meta) entry.errorMeta = e.meta;
-  console.error(entry.error);
-}
-// One entry per slot in the log; keep the attempt count so the workflow's three-strike guard works.
-const previous = (state.reels ?? []).find((r) => r.key === key);
-entry.attempts = (previous?.status === "failed" ? Number(previous.attempts ?? 1) : 0) + 1;
-state.reels = trimLog(state.reels.filter((r) => r.key !== key).concat(entry), new Date());
-mkdirSync(path.dirname(stateFile), { recursive: true });
-writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
-console.log(JSON.stringify(entry));
-process.exit(entry.status === "published" ? 0 : 1);
+// ---- the job for tools/publish/publish.mjs, which puts it on the Page. Nothing here talks to Facebook. ----
+const job = { key, kind: kind === "link" ? "text" : "photo", file: card ? "post.png" : undefined, caption, entry: { kind, surah: surahNo } };
+writeFileSync(path.join(out, "post.json"), JSON.stringify(job, null, 2) + "\n");
+console.log(JSON.stringify({ key, ...job.entry }));

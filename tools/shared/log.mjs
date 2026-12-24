@@ -11,3 +11,17 @@ export function trimLog(entries, now, days = LOG_DAYS) {
     return at === "" || at >= cutoff;
   });
 }
+
+// ---- what a status means ----
+//   claimed      a run took the slot; nothing was sent that could be public
+//   publishing   the run is about to ask, or has asked, Facebook to publish; written BEFORE the request goes out
+//   finished     Facebook took the Reel and is still working on it (older entries: finished-unconfirmed)
+//   published    it is on the Page
+//   failed       it is certain that nothing was published
+const OPEN = ["claimed", "publishing", "finished", "finished-unconfirmed"];
+/** Somebody is working on it, or was when he was cut off: it may be public, so it must not be posted again. */
+export const isOpen = (e) => OPEN.includes(e?.status);
+/** Taken for today: published, or not certain that it is not. */
+export const isTaken = (e) => e?.status === "published" || isOpen(e);
+/** Facebook accepted it. */
+export const isPosted = (e) => ["published", "finished", "finished-unconfirmed"].includes(e?.status);
