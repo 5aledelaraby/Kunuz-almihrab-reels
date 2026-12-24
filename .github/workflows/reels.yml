@@ -190,7 +190,7 @@ jobs:
             ffmpeg -v error -ss "$mid" -i "$f" -frames:v 1 -q:v 2 -y "out/$s/frame-$s.jpg" \
               && echo "frame from $f at ${mid}s"
           done
-          ls -l out/*/frame-*.jpg 2>/dev/null || echo "::warning::no finished video to take a frame from"
+          ls -l out/*/frame-*.jpg 2>/dev/null || echo "no finished video to take a frame from (a picture or text post has none)"
       - name: Keep the frame for thirty days
         if: steps.plan.outputs.go == 'true' && always()
         uses: actions/upload-artifact@v4

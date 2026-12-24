@@ -5,7 +5,7 @@
 // The repository is public: nothing goes on this page that is not already public on the Facebook Page or in the run logs.
 import { cooldown, limitKind } from "../chain/limits.mjs";
 import { AI_REELS_PER_DAY, usage } from "../shared/budget.mjs";
-import { isOpen } from "../shared/log.mjs";
+import { isOpen, isTaken } from "../shared/log.mjs";
 
 export const STATUS_URL = "https://github.com/5aledelaraby/Kunuz-almihrab-reels/tree/reels-state";
 const RUNS = "https://github.com/5aledelaraby/Kunuz-almihrab-reels/actions/runs/";
@@ -68,12 +68,22 @@ const table = (entries) =>
     ? ["| الساعة | البوست | الحالة | تفاصيل |", "|---|---|---|---|", ...entries.map((e) => `| ${clock(e.at)} | ${nameOf(slotOf(e.key))} | ${result(e)} | ${details(e)} |`)].join("\n")
     : "مفيش بوستات.";
 
+/** Paused by the owner: the watchdog saw it, and no run has started since. */
+const isPaused = ({ lastRun: run, watch: seen }) => seen?.state === "paused" && Date.parse(seen.at) >= (Date.parse(run?.at) || 0);
+
+/** What still comes today. The list is as old as the last plan, so what went out since is taken off it. */
+function stillToCome(state, now) {
+  const today = now.toISOString().slice(0, 10);
+  if (state.lastRun?.date !== today || isPaused(state) || cooldown(state.reels, now)) return [];
+  const done = state.reels.filter((e) => dayOfKey(e.key) === today && isTaken(e)).map((e) => slotOf(e.key));
+  return (state.lastRun.left ?? []).filter((s) => !done.includes(s));
+}
+
 /** The first line: what is going on right now. */
 export function headline(state, now) {
   const run = state.lastRun, seen = state.watch;
   const newest = Math.max(Date.parse(run?.at) || 0, Date.parse(seen?.at) || 0);
-  const paused = seen?.state === "paused" && Date.parse(seen.at) >= (Date.parse(run?.at) || 0);
-  if (paused) return "⏸️ **النشر موقوف بقرار منك.** عشان يرجع، خلّي `REELS_MODE` يبقى `publish`.";
+  if (isPaused(state)) return "⏸️ **النشر موقوف بقرار منك.** عشان يرجع، خلّي `REELS_MODE` يبقى `publish`.";
   const limited = cooldown(state.reels, now);
   if (limited) return `🚫 **فيسبوك محدّد النشر.** السلسلة مستنية لوحدها لحد ${moment(limited.until)}، ومش هتحاول قبلها.`;
   if (!newest) return "النشر لسه مابدأش.";
@@ -92,7 +102,7 @@ export function statusPage(state, now = new Date()) {
   const t = sum(today);
   const ai = usage(state, today);
   const week = Array.from({ length: 7 }, (_, i) => new Date(now.getTime() - (i + 1) * DAY).toISOString().slice(0, 10)).map((d) => ({ d, ...sum(d) })).filter((x) => x.up + x.bad + x.open);
-  const left = state.lastRun?.date === today ? state.lastRun.left ?? [] : [];
+  const left = stillToCome(state, now);
   return `<div dir="rtl">
 
 # حالة النشر على صفحة كنوز المحراب

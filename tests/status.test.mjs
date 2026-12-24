@@ -55,6 +55,15 @@ test("the first line tells paused, limited and working apart", () => {
   assert.match(headline({ reels: [] }, now), /لسه مابدأش/);
 });
 
+test("what still comes today: without what went out since, and nothing while paused or limited", () => {
+  const coming = (over) => statusPage({ ...state, ...over }, now).match(/لسه جاي النهارده:\*\* (.*)\./)?.[1];
+  assert.equal(coming({}), "ريل إنجليزي · g1، ريل قرآن (بالليل) · pm");
+  const g1 = { key: `${D}:g1`, at: `${D}T11:58:00Z`, status: "published", videoId: "7" };
+  assert.equal(coming({ reels: [...state.reels, g1] }), "ريل قرآن (بالليل) · pm");
+  assert.equal(coming({ reels: [...state.reels, { ...g1, status: "failed", errorMeta: spam }] }), undefined);
+  assert.equal(coming({ watch: { state: "paused", at: `${D}T11:59:00Z` } }), undefined);
+});
+
 test("reasons are written so that the owner knows whether he has to do something", () => {
   assert.match(reason({ errorMeta: spam }), /كود 368/);
   assert.match(reason({ error: "start failed (HTTP 400, code 368): We limit" }), /كود 368/);
