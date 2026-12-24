@@ -20,15 +20,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Load the log
-        run: |
-          mkdir -p state
-          if git ls-remote --exit-code --heads origin reels-state >/dev/null 2>&1; then
-            git fetch --depth=1 origin reels-state
-            git show FETCH_HEAD:reels-log.json > state/reels-log.json || echo '{"reels":[]}' > state/reels-log.json
-          else
-            echo '{"reels":[]}' > state/reels-log.json
-          fi
+      - name: Read the posting log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/publish/settle.mjs state/reels-log.json # without REELS_MODE it only reads
       - name: Telegram test message (only when started by hand)
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -43,13 +38,6 @@ jobs:
         if: vars.REELS_MODE == 'publish'
         env:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
-        run: node tools/health/check.mjs state/reels-log.json
-      - name: Tell the owner on Telegram
-        if: failure()
-        env:
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          # only when both repository secrets exist; the message holds no secret, only the link of the failed run
-          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "no Telegram secrets; skipping"; exit 0; fi
-          curl -sS --max-time 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=⚠️ كنوز المحراب: فشل تشغيل فحص الصحة اليومي (التوكن أو النشر فيه مشكلة). التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -o /dev/null || echo "telegram not reachable"
+        run: node tools/health/check.mjs state/reels-log.json

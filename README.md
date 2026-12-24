@@ -2,6 +2,8 @@
 
 Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab Facebook Page (https://kunuzalmihrab.com), run by GitHub Actions (free on a public repository). Nothing here stores data from the Quran Foundation API; audio and facts are read during a run.
 
+**What was published today, what failed and why: [the status page](https://github.com/5aledelaraby/Kunuz-almihrab-reels/tree/reels-state)** (Arabic, Cairo time, made by the runs themselves).
+
 ## What it posts each day
 
 | Slots | What | Script |
@@ -40,7 +42,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. Every run of `.
 - **Remove a reciter** (for example after a copyright claim): delete its id from `config/reciters.json`.
 - **Reciters in use (2026-12-20): EveryAyah only, 32 reciters.** Earlier Reels with Quran Foundation reciters 7, 3 and 161 had a ~0.8 s dropout on the owner's phone, but the files are clean and the diagnostic Reels x1 (Quran Foundation reciters) and x2 (EveryAyah reciters) both played without a dropout, so the cause is still unknown. On the owner's decision every Reel and Story uses the reciters in `config/reciters.json`, and Mishary Alafasy has weight 15 so he is about a third of the rotation. Left out on purpose: Abdul Basit (Facebook copyright claim), Mujawwad styles (too slow for 90 s), Husary Muallim, Warsh (different reading, text would not match), translations and recordings under 64 kbps. If a dropout comes back, note the slot and reciter from the run log and remove that reciter.
 - **Add or change content:** edit `tools/shared/content.mjs` (lists of passages and Prophet stories). `npm test` checks that every ayah exists in the Tanzil file and that every Prophet has a name in every language.
-- Checks: `npm test` runs on every push (`check.yml`). `health.yml` runs daily and fails (GitHub emails the owner) if the token stops working, nothing was published in 26 hours, or most attempts failed. `watchdog.yml` keeps the posting chain alive (see below).
+- Checks: `npm test` runs on every push (`check.yml`). `health.yml` runs daily; when the token stops working, nothing was published in 26 hours, or most attempts failed, it says so on Telegram with the reason and what to do, and fails. A pause or a Facebook limit is not reported as a fault. `watchdog.yml` keeps the posting chain alive (see below).
 
 ## Rules this project keeps
 
@@ -50,7 +52,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. Every run of `.
 
 ## Rights (open items, decided by the owner)
 
-- Quran text: Tanzil (CC BY 3.0). **Credits (2026-12-20):** Quran Foundation's written reply says video use is allowed on condition that the video or its caption credits Quran Foundation and names the reciter, so Reel captions carry the line "القارئ: … / بيانات القرآن مقدّمة من Quran Foundation" (the video itself has no credit text). The Tanzil line stays out of captions at the owner's request (open item: CC BY 3.0 asks for attribution). CC BY 3.0 asks for attribution and Quran Foundation's developer terms ask for credit on videos: if either rights holder objects, put the lines back (`tools/reels-studio/publish-reel.mjs`, `tools/posts/publish-post.mjs`, and the reciter line in `demo-templates.mjs`).
+- Quran text: Tanzil (CC BY 3.0). **Credits (2026-12-20):** Quran Foundation's written reply says video use is allowed on condition that the video or its caption credits Quran Foundation and names the reciter, so Reel captions carry the line "القارئ: … / بيانات القرآن مقدّمة من Quran Foundation" (the video itself has no credit text). No picture or video names a source, and no caption names Tanzil or Quran.com, at the owner's request (`tests/credits.test.mjs` makes every kind of post in every language and checks it; until 2026-12-25 the surah-facts picture carried a source line and the captions of `i1..i3` named Tanzil or Quran.com) (open item: CC BY 3.0 asks for attribution). CC BY 3.0 asks for attribution and Quran Foundation's developer terms ask for credit on videos: if either rights holder objects, put the lines back (`tools/reels-studio/publish-reel.mjs`, `tools/posts/publish-post.mjs`, and the reciter line in `demo-templates.mjs`).
 - Audio and surah facts: Quran Foundation (not credited in captions at the moment, see above). The owner states Quran Foundation approved the use; no written text is on file. Facebook can still mute a Reel when a recording's rights holder claims it; remove that reciter (see above).
 - Al-Tafsir al-Muyassar (King Fahd Complex): re-use terms are **not verified**. Used at the owner's decision on 2026-12-19, read from AlQuran.cloud during the run and credited in the caption; to be cleared with the rights holder.
 - Languages: no Quran translation is used because translations have their own rights holders. If a licensed one is found, it can be added in `langs.mjs`.
@@ -146,8 +148,16 @@ Facebook has no "only once" for a post, and a run can be killed between "it is p
 
 Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` makes one missed slot. `tests/chain.test.mjs` plays days of the chain on a model of GitHub's queue, with runs by hand at random moments and with GitHub failing.
 
-Telegram alerts: when a run fails, a step sends a short message (only the link of the failed run) through a Telegram bot. It needs two repository secrets, TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID (the owner's chat id). Without them the step does nothing.
+## The status page and the messages (2026-12-25)
 
+The `README.md` on the branch `reels-state` is the one place that says what happened: a first line (working, paused by the owner, or limited by Facebook and until when), today's posts with their link or the reason they failed, what is left today, the AI pictures used, yesterday, and a count for each day of the last week.
+
+- `tools/status/page.mjs` draws it from the log. `tools/shared/state.mjs` saves it in the same commit as the log, so the two cannot disagree. If the page cannot be drawn, the log is saved without it.
+- A post that could not even be made (no picture, no passage passed the quality gate) is written in the log too (`tools/status/note.mjs`, `stage: "make"`), with the last error of the maker. It is tried again like any other, up to three times, and it does not make the other posts wait.
+- The watchdog writes on it every time it looks, so a pause shows there within a few hours.
+- The page is public. It holds slots, times, links to public posts and error texts cleaned of links and long codes; nothing about the owner.
+
+Telegram: a failed run sends one message with the post, the reason and the two links (`tools/status/tell.mjs`). The watchdog and the health check use the same bot (`tools/shared/telegram.mjs`). It needs the repository secrets TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID; without them nothing is sent.
 
 ## Footage template (real moving clips)
 

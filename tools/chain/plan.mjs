@@ -2,7 +2,7 @@
 // so the tests can run it. The table of slots itself stays in reels.yml.
 //
 // Usage (from reels.yml): node tools/chain/plan.mjs <reels-log.json>
-// Env: EVENT, IN_SLOT, IN_MODE, TABLE, RAMADAN_TABLE. Writes go, slots, mode, date and why to $GITHUB_OUTPUT.
+// Env: EVENT, IN_SLOT, IN_MODE, TABLE, RAMADAN_TABLE. Writes go, slots, mode, date, why and left to $GITHUB_OUTPUT.
 import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { cooldown } from "./limits.mjs";
@@ -17,6 +17,33 @@ const WEEKLY = ["i1", "i2", "i3", "t3", "t4"];
 
 export const keyOf = (date, slot) => (/^(p[1-5]|[itqrw][0-9])$/.test(slot) ? `post:${date}:${slot}` : `${date}:${slot}`);
 
+/** The slots of the table that belong to the day of `now`, each with the hour chosen for that day. */
+function slotsOfDay(table, now) {
+  const day = Math.floor(now.getTime() / 86_400_000);
+  return table.split(/\s+/).filter(Boolean).flatMap((row) => {
+    const [name, start, idx] = row.split(":");
+    const i = Number(idx);
+    if (WEEKLY.includes(name) && (day + i) % 7 !== 0) return [];
+    if (name === "q5" && (day + i) % 2 !== 0) return [];
+    return [{ name, chosen: Number(start) + ((day + i) % 3) }]; // the hour inside the slot's window changes every day
+  });
+}
+
+/** Whether a slot may still be posted today: not taken, and not failed three times. */
+function openToday(entries, now) {
+  const done = new Set(entries.filter(isTaken).map((e) => e.key));
+  const fails = {};
+  for (const e of entries) if (e.status === "failed") fails[e.key] = (fails[e.key] ?? 0) + Number(e.attempts ?? 1);
+  const date = now.toISOString().slice(0, 10);
+  return (name) => !done.has(keyOf(date, name)) && (fails[keyOf(date, name)] ?? 0) < MAX_ATTEMPTS;
+}
+
+/** What is still to come today, for the status page. */
+export function leftToday({ table, entries, now }) {
+  const open = openToday(entries, now);
+  return slotsOfDay(table, now).filter((s) => now.getUTCHours() <= s.chosen + WINDOW_HOURS && open(s.name)).sort((a, b) => a.chosen - b.chosen).map((s) => s.name);
+}
+
 /** Every slot of the table that is due at `now`, with the reason when there is none. Pure: no clock, no random. */
 export function dueSlots({ table, entries, now }) {
   const log = Array.isArray(entries) ? entries : [];
@@ -25,7 +52,7 @@ export function dueSlots({ table, entries, now }) {
 
   const lastAt = Math.max(
     ...log
-      .filter((e) => isTaken(e) || e.status === "failed")
+      .filter((e) => isTaken(e) || (e.status === "failed" && e.stage !== "make")) // Facebook never heard of a post that was not made
       .map((e) => Date.parse(e.at))
       .filter(Number.isFinite),
     -Infinity,
@@ -34,25 +61,9 @@ export function dueSlots({ table, entries, now }) {
     return { due: [], why: `the last post is less than 90 minutes old (${new Date(lastAt).toISOString()})`, limited: null };
   }
 
-  const done = new Set(log.filter(isTaken).map((e) => e.key));
-  const fails = {};
-  for (const e of log) if (e.status === "failed") fails[e.key] = (fails[e.key] ?? 0) + Number(e.attempts ?? 1);
-
-  const date = now.toISOString().slice(0, 10);
+  const open = openToday(log, now);
   const hour = now.getUTCHours();
-  const day = Math.floor(now.getTime() / 86_400_000);
-  const due = [];
-  for (const row of table.split(/\s+/).filter(Boolean)) {
-    const [name, start, idx] = row.split(":");
-    const i = Number(idx);
-    if (WEEKLY.includes(name) && (day + i) % 7 !== 0) continue;
-    if (name === "q5" && (day + i) % 2 !== 0) continue;
-    const chosen = Number(start) + ((day + i) % 3); // the hour inside the slot's window changes every day
-    if (hour < chosen || hour > chosen + WINDOW_HOURS) continue;
-    const key = keyOf(date, name);
-    if (done.has(key) || (fails[key] ?? 0) >= MAX_ATTEMPTS) continue;
-    due.push(name);
-  }
+  const due = slotsOfDay(table, now).filter((s) => hour >= s.chosen && hour <= s.chosen + WINDOW_HOURS && open(s.name)).map((s) => s.name);
   return { due, why: due.length ? `due: ${due.join(" ")}` : "no slot is due at this hour", limited: null };
 }
 
@@ -70,12 +81,13 @@ export function planRun({ event, slot, mode, table, ramadanTable = "", entries, 
   const manual = event === "workflow_dispatch";
   const runMode = manual ? (mode === "publish" ? "publish" : "dry") : "publish";
   // A slot chosen by hand is the owner's own decision: it ignores the spacing and the Facebook cool-down, as before.
-  if (manual && slot && slot !== "auto") return { go: true, slots: slot, mode: runMode, date, why: "chosen by hand" };
   const all = hijriMonth(now) === 9 ? `${table} ${ramadanTable}` : table;
+  const left = leftToday({ table: all, entries, now }).join(" ");
+  if (manual && slot && slot !== "auto") return { go: true, slots: slot, mode: runMode, date, why: "chosen by hand", left };
   const { due, why } = dueSlots({ table: all, entries, now });
   // One slot per run, picked at random so one that keeps failing cannot block the others.
   const chosen = due.length ? pick(due) : "";
-  return { go: Boolean(chosen), slots: chosen, mode: runMode, date, why };
+  return { go: Boolean(chosen), slots: chosen, mode: runMode, date, why, left };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

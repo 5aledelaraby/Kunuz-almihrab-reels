@@ -91,7 +91,7 @@ test("the measured length keeps the same 90 second limit and falls back cleanly"
 test("every language has every field and a name for every Prophet", () => {
   assert.ok(LANGS.length >= 8);
   for (const L of LANGS) {
-    for (const f of ["code", "dir", "site", "meccan", "medinan", "read", "src", "textSrc", "surahHook", "pTag", "sTag"]) assert.equal(typeof L[f], "string", `${L.code}.${f}`);
+    for (const f of ["code", "dir", "site", "meccan", "medinan", "read", "src", "surahHook", "pTag", "sTag"]) assert.equal(typeof L[f], "string", `${L.code}.${f}`);
     for (const f of ["prophetTitle", "prophetHook", "surahTitle", "verses", "mushaf", "rev"]) assert.equal(typeof L[f], "function", `${L.code}.${f}`);
     assert.equal(L.pbuh.length, 2);
     assert.ok(L.tags.length >= 6 && new Set(L.tags).size === L.tags.length, `${L.code} tags`);
