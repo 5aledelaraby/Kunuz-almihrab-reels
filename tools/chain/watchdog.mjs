@@ -10,7 +10,9 @@ import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { githubApi, isActive } from "./github.mjs";
 import { cooldown } from "./limits.mjs";
+import { stateStore } from "../shared/state.mjs";
 import { tellOwner } from "../shared/telegram.mjs";
+import { STATUS_URL } from "../status/page.mjs";
 
 const MIN = 60_000;
 // The longest honest run is the two-hour limit of the reel job plus the 75 minutes of the hand-off job.
@@ -92,7 +94,17 @@ export const worthTelling = (runs, now) =>
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const d = await watch({ api: githubApi(), mode: process.env.REELS_MODE, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**${d.state}** (${d.action}): ${d.why}\n`);
+  // For the status page: this is how it knows that the posting is paused, because a paused run writes nothing itself.
+  const store = stateStore();
+  await store
+    .update((s) => {
+      const at = new Date().toISOString();
+      // pausedAt: the last time the pause was seen; health/check.mjs does not call a pause an outage
+      s.watch = { at, state: d.state, action: d.action, why: d.why, pausedAt: d.state === "paused" ? at : s.watch?.pausedAt };
+    })
+    .catch((e) => console.log(`::warning::the status page was not updated: ${e.message}`));
+  store.close();
   if (d.action === "started" && worthTelling(d.runs, new Date())) {
-    await tellOwner(`🔁 كنوز المحراب: سلسلة النشر كانت واقفة والمراقب شغّلها تاني.${d.limited ? " فيسبوك لسه محدّد النشر، فمفيش بوستات قبل ما المهلة تخلص." : ""}`);
+    await tellOwner(`🔁 كنوز المحراب: سلسلة النشر كانت واقفة والمراقب شغّلها تاني.${d.limited ? " فيسبوك لسه محدّد النشر، فمفيش بوستات قبل ما المهلة تخلص." : ""}\n${STATUS_URL}`);
   }
 }
