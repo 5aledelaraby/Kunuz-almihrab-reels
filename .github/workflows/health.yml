@@ -46,6 +46,9 @@ jobs:
           if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "Telegram secrets are missing"; exit 1; fi
           curl -fsS --max-time 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=✅ كنوز المحراب: اختبار التنبيهات نجح. هتوصلك رسالة هنا لو فشل أي تشغيل." -o /dev/null
       - name: Check
+        # Nothing is supposed to be published while the pause switch is on, so the "nothing in 26 hours" check
+        # would only email the owner a false alarm. It runs again as soon as REELS_MODE is back to publish.
+        if: vars.REELS_MODE == 'publish'
         env:
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
         run: node tools/health/check.mjs state/reels-log.json
