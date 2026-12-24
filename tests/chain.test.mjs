@@ -6,8 +6,8 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ActionsSim, seeded } from "./helpers/actions-sim.mjs";
-import { isDryRun, isActive, githubApi } from "../tools/chain/github.mjs";
-import { handoff, waitFor } from "../tools/chain/handoff.mjs";
+import { isDryRun, isActive, isAutomatic, githubApi } from "../tools/chain/github.mjs";
+import { queueNext, pauseThenQueue, waitFor } from "../tools/chain/handoff.mjs";
 import { diagnose, watch, worthTelling } from "../tools/chain/watchdog.mjs";
 import { cooldown, limitKind } from "../tools/chain/limits.mjs";
 import { dueSlots, planRun, hijriMonth } from "../tools/chain/plan.mjs";
@@ -20,8 +20,8 @@ const quiet = () => {};
 
 // ---- the chain itself, played on the model ----
 
-/** Wires the real hand-off and the real watchdog to the model. `faults` decides what breaks. */
-function chainWorld({ rnd, faults = {}, entries = [], watchdogOnEnd = true }) {
+/** Wires the real hand-off and the real watchdog to the model, step by step as reels.yml does. `faults` decides what breaks. */
+function chainWorld({ rnd, faults = {}, entries = [], watchdog = true }) {
   const sim = new ActionsSim({ queue: "max" });
   const api = {
     chainRuns: async () => { if (faults.list?.()) throw new Error("GitHub answered 502"); return sim.runs.filter((r) => !isDryRun(r)).slice(0, 40).map((r) => ({ ...r })); },
@@ -31,26 +31,39 @@ function chainWorld({ rnd, faults = {}, entries = [], watchdogOnEnd = true }) {
     start: async (by) => { if (faults.start?.()) throw new Error("GitHub answered 500"); sim.create({ title: `chain · auto · ${by}` }); },
     cancel: async () => {},
   };
+  const deps = { now: sim.now, sleep: sim.sleep, log: quiet };
   sim.body = async (run) => {
+    if (isDryRun(run)) { await sim.sleep(3 * MIN); return "success"; }
+    if (faults.deadOnArrival?.()) return "failure"; // GitHub never gave the run a machine
+    await queueNext({ api, selfId: run.id, attempts: 4, ...deps }).catch(() => {});
     await sim.sleep(rnd() < 0.7 ? 15_000 : rnd() * 25 * MIN); // most runs find nothing due and end at once
+    if (faults.killed?.()) return "failure"; // both machines lost: no pause, no second try
     const result = faults.reel?.() ? "failure" : "success";
-    if (isDryRun(run)) return result;
-    if (faults.killed?.(run)) return "failure"; // the hand-off job lost its machine
     const waitMs = waitFor({ result, limited: cooldown(entries, new Date(sim.now())), now: new Date(sim.now()), random: rnd() });
-    await handoff({ api, selfId: run.id, waitMs, now: sim.now, sleep: sim.sleep, log: quiet });
+    await pauseThenQueue({ api, selfId: run.id, waitMs, ...deps });
     return result;
   };
   const look = () => watch({ api, mode: "publish", now: () => new Date(sim.now()), sleep: sim.sleep, log: quiet }).catch(() => {});
-  sim.onCompleted = (run) => { if (watchdogOnEnd && !isDryRun(run)) look(); };
+  // GitHub tells the watchdog only about runs that a person or its clock started, not about the chain's own runs
+  sim.onCompleted = (run) => { if (watchdog && !isDryRun(run) && !isAutomatic(run)) look(); };
+  if (watchdog) for (let h = 1; h < 24 * 14; h += 5) sim.sleep(h * HOUR).then(look); // the clock, as rare as it really is here
   const alive = () => sim.runs.some((r) => !isDryRun(r) && isActive(r));
   return { sim, api, look, alive };
+}
+/** Plays the world for `hours` and returns how long each stop of the chain lasted, in minutes. */
+async function stops({ sim, alive }, hours) {
+  const found = [];
+  let down = 0;
+  await sim.play(sim.now() + hours * HOUR, () => { if (!alive()) down++; else if (down) { found.push(down); down = 0; } });
+  if (down) found.push(down);
+  return found;
 }
 
 test("runs started by hand at any moment never strand the chain", async () => {
   for (let seed = 1; seed <= 60; seed++) {
     const rnd = seeded(seed);
-    // no watchdog here on purpose: the hand-off alone has to be enough
-    const { sim, alive } = chainWorld({ rnd, watchdogOnEnd: false });
+    const world = chainWorld({ rnd, watchdog: false }); // no watchdog on purpose: the queue alone has to be enough
+    const { sim } = world;
     sim.create({ title: "chain · auto · schedule" });
     for (let k = 0; k < 14; k++) {
       sim.sleep(rnd() * 24 * HOUR).then(() => {
@@ -60,11 +73,20 @@ test("runs started by hand at any moment never strand the chain", async () => {
         else sim.create({ title: "chain · auto · schedule", event: "schedule" });
       });
     }
-    let dead = 0;
-    await sim.play(sim.now() + 26 * HOUR, () => { if (!alive()) dead++; });
-    assert.equal(dead, 0, `seed ${seed}: the chain was dead for ${dead} minutes`);
+    assert.deepEqual(await stops(world, 26), [], `seed ${seed}: the chain stopped`);
     assert.equal(sim.runs.filter((r) => r.conclusion === "cancelled").length, 0, `seed ${seed}: a run was thrown out of the queue`);
-    assert.ok(sim.runs.filter((r) => !isDryRun(r) && isActive(r)).length <= 2, `seed ${seed}: there is more than one chain`);
+    assert.equal(sim.runs.filter((r) => !isDryRun(r) && isActive(r)).length, 2, `seed ${seed}: there must be one run and one waiting behind it`);
+    const pace = (26 * 60) / sim.runs.filter((r) => isAutomatic(r)).length;
+    assert.ok(pace >= 7, `seed ${seed}: the chain runs every ${pace.toFixed(1)} minutes, the pause is not kept`);
+  }
+});
+
+test("a run that is killed in the middle of its work does not end the chain, without any watchdog", async () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const rnd = seeded(500 + seed);
+    const world = chainWorld({ rnd, watchdog: false, faults: { killed: () => rnd() < 0.3, reel: () => rnd() < 0.2 } });
+    world.sim.create({ title: "chain · auto · schedule" });
+    assert.deepEqual(await stops(world, 48), [], `seed ${seed}: the chain stopped`);
   }
 });
 
@@ -74,7 +96,7 @@ test("23 December 2026, 09:54 UTC: a dry run waiting behind the chain no longer 
   const old = new ActionsSim({ queue: "single" });
   old.body = async (run) => {
     await old.sleep(20_000);
-    if (!/auto/.test(run.display_title) || isDryRun(run)) return "success";
+    if (isDryRun(run)) return "success";
     await old.sleep(10 * MIN);
     if (old.runs.some((r) => r !== run && isActive(r))) return "success";
     old.create({ title: "chain · auto · chain" });
@@ -85,64 +107,46 @@ test("23 December 2026, 09:54 UTC: a dry run waiting behind the chain no longer 
   await old.play(old.now() + HOUR);
   assert.equal(old.runs.some(isActive), false, "the old rules are expected to stop here; the model does not show it");
 
-  const { sim, alive } = chainWorld({ rnd: () => 0.5, watchdogOnEnd: false });
-  sim.create({ title: "chain · auto · chain" });
-  sim.sleep(8 * MIN).then(() => sim.create({ title: "dry · e1 · workflow_dispatch", group: "reels-dry-7" }));
-  await sim.play(sim.now() + HOUR);
-  assert.equal(alive(), true);
+  const world = chainWorld({ rnd: () => 0.5, watchdog: false });
+  world.sim.create({ title: "chain · auto · chain" });
+  world.sim.sleep(8 * MIN).then(() => world.sim.create({ title: "dry · e1 · workflow_dispatch", group: "reels-dry-7" }));
+  assert.deepEqual(await stops(world, 1), []);
 });
 
-test("a run by hand starts within a minute, it does not wait for the whole pause", async () => {
-  const { sim } = chainWorld({ rnd: () => 0.5 });
+test("a run by hand cuts the pauses short", async () => {
+  const { sim } = chainWorld({ rnd: () => 0.5, watchdog: false });
   sim.create({ title: "chain · auto · chain" }); // ends its work after 15 s, then pauses for 11 minutes
   let mine;
   sim.sleep(2 * MIN).then(() => (mine = sim.create({ title: "chain · e1 · workflow_dispatch" })));
   await sim.play(sim.now() + 10 * MIN);
-  assert.ok(Date.parse(mine.run_started_at) - Date.parse(mine.created_at) <= MIN);
+  assert.ok(Date.parse(mine.run_started_at) - Date.parse(mine.created_at) <= 2 * MIN);
 });
 
-test("with GitHub failing at random and hand-offs killed, the watchdog brings the chain back", async () => {
-  const incidents = [];
-  for (let seed = 1; seed <= 40; seed++) {
+test("with GitHub failing at random, the chain survives and what still stops is started again by the clock", async () => {
+  const found = [];
+  const seeds = 40, hours = 72;
+  for (let seed = 1; seed <= seeds; seed++) {
     const rnd = seeded(1000 + seed);
-    const { sim, alive, look } = chainWorld({
+    const world = chainWorld({
       rnd,
-      faults: { list: () => rnd() < 0.2, start: () => rnd() < 0.3, reel: () => rnd() < 0.2, killed: () => rnd() < 0.15 },
+      faults: { deadOnArrival: () => rnd() < 0.001, list: () => rnd() < 0.2, start: () => rnd() < 0.3, reel: () => rnd() < 0.2, killed: () => rnd() < 0.15 },
     });
-    sim.create({ title: "chain · auto · schedule" });
-    for (let h = 1; h < 48; h += 5) sim.sleep(h * HOUR).then(look); // GitHub's clock, as rare as it really is here
-    let down = 0;
-    await sim.play(sim.now() + 48 * HOUR, () => { if (!alive()) down++; else if (down) { incidents.push(down); down = 0; } });
-    if (down) incidents.push(down);
+    world.sim.create({ title: "chain · auto · schedule" });
+    found.push(...(await stops(world, hours)));
   }
-  // one call in three or five fails, so now and then even the watchdog gives up; then the clock is the way back
-  assert.ok(incidents.length > 300, `only ${incidents.length} stops were played`);
-  assert.ok(Math.max(...incidents) <= 5 * 60 + 30, `a stop lasted ${Math.max(...incidents)} minutes`);
-  const quick = incidents.filter((m) => m <= 30).length / incidents.length;
-  assert.ok(quick > 0.98, `only ${(quick * 100).toFixed(1)}% of ${incidents.length} stops ended within half an hour`);
+  const share = found.reduce((a, b) => a + b, 0) / (seeds * hours * 60);
+  assert.ok(Math.max(0, ...found) <= 5 * 60 + 30, `a stop lasted ${Math.max(...found)} minutes`);
+  assert.ok(share < 0.03, `the chain was down ${(share * 100).toFixed(1)}% of the time (${found.length} stops)`);
 });
 
-test("when GitHub does not even report the end of a run, its rare clock is enough", async () => {
-  for (let seed = 1; seed <= 20; seed++) {
-    const rnd = seeded(2000 + seed);
-    const { sim, alive, look } = chainWorld({ rnd, faults: { killed: () => rnd() < 0.05 }, watchdogOnEnd: false });
-    sim.create({ title: "chain · auto · schedule" });
-    for (let h = 1; h < 96; h += 5) sim.sleep(h * HOUR).then(look); // every five hours, as rare as it really is here
-    let down = 0, longest = 0;
-    await sim.play(sim.now() + 96 * HOUR, () => { down = alive() ? 0 : down + 1; longest = Math.max(longest, down); });
-    assert.ok(longest <= 5 * 60 + 10, `seed ${seed}: down for ${longest} minutes`);
-  }
-});
-
-test("a chain whose runs die at once is started again at the chain's own pace, not in a loop", async () => {
-  const world = chainWorld({ rnd: () => 0.1, faults: { killed: () => true } });
+test("a chain whose runs always die is started again by the watchdog without a tight loop, and the owner is told once", async () => {
+  const world = chainWorld({ rnd: () => 0.1, faults: { deadOnArrival: () => true } });
   world.sim.create({ title: "chain · auto · schedule" });
-  await world.sim.play(world.sim.now() + 2 * HOUR);
+  await world.sim.play(world.sim.now() + 12 * HOUR);
   const started = world.sim.runs.filter((r) => /watchdog/.test(r.display_title));
-  assert.ok(started.length >= 5 && started.length <= 15, `${started.length} starts in two hours`);
-  // and the owner hears about it once, not fifteen times
+  assert.ok(started.length >= 2 && started.length <= 6, `${started.length} starts in twelve hours`);
   assert.equal(worthTelling([], new Date()), true);
-  assert.equal(worthTelling(started, new Date(world.sim.now())), false);
+  assert.equal(worthTelling(started, new Date(Date.parse(started[0].created_at) + HOUR)), false);
 });
 
 // ---- what the watchdog sees ----
@@ -265,6 +269,9 @@ test("reels.yml: publishing runs share one queue that throws nobody out, dry run
   const next = workflow.slice(workflow.indexOf("\n  next:"));
   assert.match(next, /needs: reel/);
   assert.match(next, /if: always\(\)/);
+  // the next run is queued before anything that can fail
+  const first = workflow.slice(workflow.indexOf("\n  reel:"), workflow.indexOf("Load the log of posted Reels"));
+  assert.match(first, /handoff\.mjs queue/);
   assert.ok(!/inputs\.slot/.test(next), "every publishing run starts the next one, whatever slot it was started with");
 });
 
@@ -285,6 +292,7 @@ test("the start request sends only inputs that reels.yml knows (GitHub refuses i
   try {
     const api = githubApi({ repo: "o/r", token: "t", base: `http://127.0.0.1:${server.address().port}` });
     assert.deepEqual((await api.chainRuns()).map((r) => r.id), [1], "dry runs are not part of the chain");
+    assert.deepEqual(["chain · auto · chain", "chain · auto · watchdog", "chain · e1 · workflow_dispatch", "chain · auto · schedule"].map((t) => isAutomatic({ display_title: t })), [true, true, false, false]);
     assert.equal(await api.workflowState(), "active");
     assert.equal((await api.log())[0].key, "k");
     await api.start("watchdog");

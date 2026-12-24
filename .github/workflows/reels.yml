@@ -64,6 +64,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Put the next run in the queue
+        # First of all, so nothing that happens to this run can end the chain. See tools/chain/handoff.mjs.
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.mode == 'dry') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/chain/handoff.mjs queue
       - name: Load the log of posted Reels
         # Never go on without the log: an empty one would make every slot of the day look new.
         run: |
@@ -174,12 +180,12 @@ jobs:
           if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "no Telegram secrets; skipping"; exit 0; fi
           curl -sS --max-time 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=⚠️ كنوز المحراب: فشل تشغيل ${{ github.workflow }} (${{ github.event_name }}). التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -o /dev/null || echo "telegram not reachable"
 
-  # The chain. GitHub's own clock fires only every few hours here, so every publishing run starts the next one, whatever
-  # started it itself (the chain, the clock, or a run by hand with any slot). It is a job of its own, on its own machine:
-  # it still runs when the job above failed, was cut off by its time limit or lost its machine. See tools/chain/handoff.mjs.
-  # What it cannot do for itself (being killed) is the watchdog's part, watchdog.yml.
+  # The chain. GitHub's own clock fires only every few hours here, so every publishing run puts the next one in the queue
+  # as its first step (above), whatever started it itself. This job only holds the queue for a few minutes, so the runs do
+  # not follow each other at once, and queues the next run in case the first step could not. It is a job of its own, on
+  # its own machine: it still runs when the job above failed, was cut off by its time limit or lost its machine.
   next:
-    name: Start the next run
+    name: Pause before the next run
     needs: reel
     if: always() && vars.REELS_MODE == 'publish' && needs.reel.result != 'skipped' && !(github.event_name == 'workflow_dispatch' && inputs.mode == 'dry')
     runs-on: ubuntu-latest
@@ -188,10 +194,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Wait, then start the next run
+      - name: Pause, and make sure the next run is in the queue
         env:
           RESULT: ${{ needs.reel.result }}
-        run: node tools/chain/handoff.mjs
+        run: node tools/chain/handoff.mjs pause
       - name: Last resort, when the step above failed
         if: failure()
-        run: gh workflow run reels.yml --repo "${{ github.repository }}" -f slot=auto -f mode=publish -f by=chain
+        run: |
+          sleep 600
+          gh workflow run reels.yml --repo "${{ github.repository }}" -f slot=auto -f mode=publish -f by=chain
