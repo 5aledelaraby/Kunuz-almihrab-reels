@@ -227,11 +227,13 @@ const html = `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
 @font-face{font-family:P;font-weight:400 700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-500-normal.woff2")})}
 @font-face{font-family:P;font-weight:700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2")})}
-html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidden;font-family:P;direction:${LG?.dir ?? "rtl"}}
+${/* the files above hold Arabic letters only; these are the Latin letters of the same typeface (until 2026-12-25 the browser put its own serif there) */ ""}
+${["latin", "latin-ext"].flatMap((set, i) => [500, 700].map((w) => `@font-face{font-family:L${i};font-weight:${w === 700 ? 700 : "400 600"};src:url(${font(`ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-${set}-${w}-normal.woff2`)})}`)).join("\n")}
+html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidden;font-family:P,L0,L1,sans-serif;direction:${LG?.dir ?? "rtl"}}
 .bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,${TH[0]} 0,${TH[1]} 55%,${TH[2]} 100%)}
 .top{position:absolute;top:90px;width:1080px;text-align:center;color:${TH[4]};font-weight:700;font-size:54px}
 .hook{position:absolute;top:210px;width:900px;left:90px;text-align:center;color:#F6F2E9;font-size:44px;line-height:1.6}
-.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;direction:${kind === "surah" ? (LG?.dir ?? "rtl") : "rtl"};font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" || card.px ? "P" : "Q"}}
+.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;direction:${kind === "surah" ? (LG?.dir ?? "rtl") : "rtl"};font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" || card.px ? "P,L0,L1,sans-serif" : "Q"}}
 .taf{position:absolute;left:90px;width:900px;top:800px;text-align:center;color:#E8EEE9;font-size:38px;line-height:1.8;white-space:pre-line}
 .tj{color:#FFD166;text-shadow:0 0 18px rgba(255,209,102,.55)}
 .foot{position:absolute;top:1030px;width:1080px;text-align:center;color:${TH[4]};font-size:40px}
@@ -245,7 +247,10 @@ const { chromium } = require("playwright");
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1080, height: 1350 } });
 await page.goto(pathToFileURL(path.join(out, "card.html")).href);
-await page.evaluate(() => document.fonts.ready);
+await page.evaluate(async () => {
+  for (const f of ["80px Q", "44px P", "700 54px P", "44px L0", "700 54px L0", "44px L1", "700 54px L1"]) await document.fonts.load(f, "بAş");
+  await document.fonts.ready;
+});
 const clash = await page.evaluate(fitPost);
 await page.screenshot({ path: png });
 await browser.close();

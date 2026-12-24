@@ -6,9 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
-  cards:
+  try:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ["scratch-look.mjs", "scratch-cards.mjs 0", "scratch-cards.mjs 1", "scratch-cards.mjs 2", "scratch-reel.mjs long", "scratch-reel.mjs d1", "scratch-reel.mjs g1"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,4 +21,6 @@ jobs:
           npm ci
           grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ | xargs -r sudo rm -f
           npx playwright install --with-deps chromium > /dev/null
-      - run: node scratch-look.mjs
+          case "${{ matrix.what }}" in *reel*) sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null ;; esac
+      - run: node ${{ matrix.what }}
+        env: { RECENT: "[[2,200],[7,22]]" }

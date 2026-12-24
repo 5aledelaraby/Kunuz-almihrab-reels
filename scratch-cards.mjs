@@ -26,7 +26,7 @@ for (const [slot, date] of jobs) {
   try { execFileSync("node", ["tools/posts/publish-post.mjs", slot, out, "empty.json"], { env: { ...process.env, REELS_DATE: date }, stdio: "pipe" }); }
   catch (e) { console.log("NOT MADE", slot, date, String(e.stderr).trim().split("\n").at(-1)); bad++; continue; }
   await page.goto(pathToFileURL(path.resolve(out, "card.html")).href);
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(async () => { for (const f of ["80px Q", "44px P", "700 54px P", "44px L0", "700 54px L0", "44px L1", "700 54px L1"]) await document.fonts.load(f, "بAş"); await document.fonts.ready; });
   const look = () => page.evaluate(() => [...document.querySelectorAll(".top,.hook,.body,.taf,.foot")].map((e) => getComputedStyle(e).fontSize + "@" + getComputedStyle(e).top).join(" "));
   const before = await look();
   await page.evaluate(fitPost);
@@ -48,8 +48,3 @@ for (const [slot, date] of jobs) {
 await browser.close();
 console.log(`${n} pictures, ${bad} with a problem`);
 
-// small copies in the log, so they can be looked at without the artifact
-for (const f of (await import("node:fs")).readdirSync("cards")) {
-  const jpg = execFileSync("convert", [`cards/${f}`, "-resize", "420x", "-quality", "60", "jpg:-"]).toString("base64");
-  console.log(`PICTURE ${f} ${jpg}`);
-}

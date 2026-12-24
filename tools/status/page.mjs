@@ -20,7 +20,7 @@ export const slotOf = (key) => String(key).split(":").at(-1);
 const dayOfKey = (key) => /\d{4}-\d{2}-\d{2}/.exec(key)?.[0] ?? "";
 export const nameOf = (slot) => `${NAMES[slot] ?? KINDS[slot[0]] ?? "بوست"} · ${slot}`;
 
-const clock = (t) => new Intl.DateTimeFormat("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Cairo" }).format(new Date(t));
+const clock = (t) => (Number.isFinite(new Date(t).getTime()) ? new Intl.DateTimeFormat("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Cairo" }).format(new Date(t)) : "؟");
 const date = (t, timeZone = "UTC") => new Intl.DateTimeFormat("ar-EG-u-nu-latn", { weekday: "long", day: "numeric", month: "long", timeZone }).format(new Date(t));
 const moment = (t) => `${date(t, "Africa/Cairo")} الساعة ${clock(t)}`;
 
