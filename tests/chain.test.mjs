@@ -235,7 +235,7 @@ test("plan: one slot a run, 90 minutes apart, a posted slot and one that failed 
   assert.ok(free.length >= 5 && free.includes("am") && !free.includes("pm"));
   const old = "2026-12-25T09:00:00Z";
   assert.ok(!plan([{ key: "2026-12-25:am", at: old, status: "published" }]).includes("am"));
-  assert.ok(!plan([{ key: "post:2026-12-25:p1", at: old, status: "finished-unconfirmed" }]).includes("p1"));
+  assert.ok(!plan([{ key: "2026-12-25:e2", at: old, status: "finished-unconfirmed" }]).includes("e2"));
   assert.ok(!plan([{ key: "2026-12-25:am", at: old, status: "failed", error: "x", attempts: 3 }]).includes("am"));
   assert.ok(plan([{ key: "2026-12-25:am", at: old, status: "failed", error: "x", attempts: 2 }]).includes("am"));
   assert.ok(plan([{ key: "2026-12-24:am", at: old, status: "published" }]).includes("am"), "yesterday's slot does not count");

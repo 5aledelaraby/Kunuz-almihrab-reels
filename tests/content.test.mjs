@@ -130,7 +130,8 @@ test("hashtags: fixed ones always present, no repeats, different for different p
 test("workflow slots, scripts and table agree", () => {
   const wf = readFileSync(path.join(root, ".github/workflows/reels.yml"), "utf8");
   const options = wf.match(/options: \[auto, (am,[^\]]+)\]/)[1].split(",").map((s) => s.trim());
-  const table = [...wf.matchAll(/(\w+):\d+:\d+(?=[ "])/g)].map((m) => m[1]);
+  const rows = (name) => wf.match(new RegExp(`\\b${name}: "([^"]+)"`))[1].split(" ").map((r) => r.split(":")[0]);
+  const table = [...rows("TABLE"), ...rows("RAMADAN_TABLE")];
   const reelSlots = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   const postSlots = readFileSync(path.join(root, "tools/posts/publish-post.mjs"), "utf8").match(/const SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   // x1 and x2 are the diagnostic audio Reels, y1..y3 the fixed try-out Reels: a dispatch option only, never scheduled.
@@ -138,13 +139,12 @@ test("workflow slots, scripts and table agree", () => {
   // z1 and z2 (tree Reels) are scheduled but are not in publish-reel's SLOTS list (that list sets the reciter rotation).
   const scripts = new Set([...reelSlots, ...postSlots, "x1", "x2", "y1", "y2", "y3", "z1", "z2", "k1", "k2", "k3", "k4"]);
   assert.deepEqual([...options].sort(), [...scripts].sort(), "dispatch options differ from the scripts' slots");
-  // The table is deliberately a subset since 2026-12-24: the owner cut the day to thirteen posts, at least ninety
-  // minutes apart, after Meta blocked the Page (code 368). Every scheduled slot must still be one a script knows, and
-  // the count is pinned so a slot cannot be added back without deciding to raise the daily volume.
+  // The table is deliberately a subset: after Meta blocked the Page (code 368) the owner cut the day to thirteen posts on
+  // 2026-12-24 and to seven on 2026-12-25, at least ninety minutes apart. Every scheduled slot must still be one a script
+  // knows, and the count is pinned so a slot cannot be added back without deciding to raise the daily volume.
   const unknown = [...new Set(table)].filter((s) => !scripts.has(s));
   assert.deepEqual(unknown, [], "the schedule table names a slot no script handles");
-  const daily = table.filter((s) => !/^k[1-4]$/.test(s)); // k1..k4 are only added while it is Ramadan
-  assert.equal(daily.length, 14, "the schedule table should hold 14 slots (13 a day plus the weekly i1)");
+  assert.deepEqual(rows("TABLE").sort(), ["am", "d1", "e1", "e2", "f1", "g1", "pm"], "seven Reels a day");
 });
 
 test("every Story slot is a slot the schedule actually runs", () => {
@@ -152,7 +152,7 @@ test("every Story slot is a slot the schedule actually runs", () => {
   // never happens: on 2026-12-24 the list still named d2, f2, s4 and d3 after those slots were cut, which silently
   // dropped four of the five daily Stories.
   const wf = readFileSync(path.join(root, ".github/workflows/reels.yml"), "utf8");
-  const table = new Set([...wf.matchAll(/(\w+):\d+:\d+(?=[ "])/g)].map((m) => m[1]));
+  const table = new Set(wf.match(/\bTABLE: "([^"]+)"/)[1].split(" ").map((r) => r.split(":")[0]));
   const story = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const STORY_SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
   const missing = story.filter((s) => !table.has(s));
   assert.deepEqual(missing, [], "STORY_SLOTS names a slot the schedule never runs");
