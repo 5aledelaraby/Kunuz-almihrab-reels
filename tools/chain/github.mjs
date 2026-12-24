@@ -6,6 +6,8 @@ export const WORKFLOW = "reels.yml";
 // A dry run renders and posts nothing. It has a queue of its own (see `concurrency` in reels.yml), it never starts the
 // next run, and so it must never be mistaken for a link of the chain. reels.yml names every run by its kind.
 export const isDryRun = (run) => /^dry\b/i.test(run?.display_title ?? "");
+// Started by the chain itself or by the watchdog, not by a person or by GitHub's clock.
+export const isAutomatic = (run) => /· (chain|watchdog)$/.test(run?.display_title ?? "");
 export const isActive = (run) => ACTIVE.includes(run?.status);
 
 export function githubApi({

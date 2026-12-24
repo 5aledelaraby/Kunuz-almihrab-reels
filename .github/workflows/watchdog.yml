@@ -4,8 +4,10 @@ name: Watchdog
 # (REELS_MODE, or the workflow switched off), limited by Facebook (code 368: the chain waits quietly), and really
 # stopped. Only the last one is started again. It posts nothing and never calls Facebook.
 #
-# It wakes up when a Reels run ends, however it ended, so a chain that breaks is seen within minutes. The clock is the
-# second way in, for the case where no run ends at all; GitHub fires it only every few hours on this repository.
+# It is the last line of defence. The chain itself keeps its next run waiting in the queue, so a run that dies does not end
+# it (tools/chain/handoff.mjs). The watchdog wakes up when a run that a person or the clock started has ended, and on the
+# clock, which GitHub fires only every few hours on this repository. It does NOT wake up after the chain's own runs:
+# GitHub sends no workflow_run event for a run that was started with the job's own token (tried on 24 December 2026).
 on:
   workflow_run:
     workflows: [Reels]

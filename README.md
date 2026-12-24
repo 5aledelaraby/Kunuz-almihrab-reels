@@ -117,9 +117,9 @@ Five a day (about 04:00, 08:00, 11:00, 15:00 and 19:00 UTC, each with the usual 
 
 GitHub's clock fires only every few hours on this repository, so the runs start each other. A slot whose hour has passed (within ten hours) and that is not in the log is due; each run makes one.
 
-1. **Every publishing run starts the next one**, in a job of its own (`next`, `tools/chain/handoff.mjs`), 8-14 minutes after a good run and about 40 minutes after a failed one. It does not matter what started the run: the chain, the clock, or you by hand with any slot. The last run in the queue starts the next one, so there is always exactly one chain.
+1. **Every publishing run puts the next one in the queue as its very first step** (`tools/chain/handoff.mjs`), whatever started it: the chain, the clock, or you by hand with any slot. From then on it does not matter what happens to the run: when it ends, fails or loses its machine, GitHub starts the waiting one. A job at the end (`next`) only holds the queue for 8-14 minutes (about 40 after a failed run) and queues the next run if the first step could not.
 2. **Publishing runs stand in one queue** and nobody is thrown out of it (`queue: max`). **Dry runs are outside the queue**: they run beside the chain and cannot hold it up. Until 2026-12-24 a dry run waiting behind the chain ended it (23 December, 09:54 to 10:45 UTC).
-3. **The watchdog** (`watchdog.yml`, `tools/chain/watchdog.mjs`) looks after every run that ends, and on GitHub's clock. It starts the chain again only when it has really stopped, cancels a run that is stuck, and sends one Telegram message about it.
+3. **The watchdog** (`watchdog.yml`, `tools/chain/watchdog.mjs`) is the last line of defence. It looks on GitHub's clock (every few hours) and after every run that a person or the clock started. It starts the chain again only when it has really stopped, cancels a run that is stuck, and sends one Telegram message about it.
 
 What the watchdog tells apart:
 

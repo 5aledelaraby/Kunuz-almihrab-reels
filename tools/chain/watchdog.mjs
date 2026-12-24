@@ -5,7 +5,7 @@
 //   limited   Facebook answered with code 368 or a throttling code: the chain stays alive but quiet (limits.mjs), so
 //             the watchdog never answers a limit with more posting. It only makes sure the chain is there afterwards.
 //   stalled   nobody will start the next run: start one.
-// Runs after every Reels run ends (workflow_run) and on GitHub's clock, see watchdog.yml.
+// When it runs, and why it is only the last line of defence: see watchdog.yml.
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { githubApi, isActive } from "./github.mjs";
