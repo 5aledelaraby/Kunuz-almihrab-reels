@@ -1,18 +1,17 @@
-/* global process, console, fetch, URLSearchParams, setTimeout */
-// One Reel, start to finish, on a GitHub Actions runner (or locally):
-//   plan (rotation) -> duplicate check -> render -> measure -> quality gate -> caption -> publish -> log.
+/* global process, console, fetch */
+// Makes one Reel, ready to publish, on a GitHub Actions runner (or locally):
+//   plan (rotation) -> duplicate check -> render -> measure -> quality gate -> caption -> <outDir>/post.json.
+// It posts nothing: tools/publish/publish.mjs does, and a dry run simply leaves that step out.
 // Usage: node tools/reels-studio/publish-reel.mjs <slot: am|s2|s3|s4|pm|d1..d5|e1..e10> <outDir> <stateFile>
-// Env: REELS_MODE = dry (default) | publish ; FB_PAGE_ID, FB_PAGE_TOKEN (only for publish; never printed);
-//      REELS_DATE (YYYY-MM-DD, optional override for tests).
-// Never publishes in dry mode. Exits 0 on a clean skip (already done) and 1 on any failure.
+// Env: REELS_DATE (YYYY-MM-DD, the planned day). Exits 0 on a clean skip (already done) and 1 on any failure.
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMADAN_PASSAGES } from "../shared/content.mjs";
 import { hijriOf, hashtags, hashtagsEn } from "./hijri.mjs";
 import { AI_REELS_PER_DAY, aiBudget } from "../shared/budget.mjs";
-import { AI_LABEL_FIELD, GRAPH_VERSION, aiLabel } from "../shared/ai-label.mjs";
-import { trimLog } from "../shared/log.mjs";
+import { aiLabel } from "../shared/ai-label.mjs";
+import { isTaken } from "../shared/log.mjs";
 import { passageWords, estimatedSeconds, MAX_ESTIMATED_SECONDS } from "./passage-length.mjs";
 import { measurePassageSeconds, REEL_LIMIT_SECONDS } from "./audio-length.mjs";
 
@@ -38,7 +37,6 @@ if ((!SLOTS.includes(slot) && slot !== "x1" && slot !== "x2" && !FIXED[slot] && 
 }
 const out = path.resolve(outArg);
 const stateFile = path.resolve(stateArg);
-const MODE = process.env.REELS_MODE === "publish" ? "publish" : "dry";
 const date = process.env.REELS_DATE ?? new Date().toISOString().slice(0, 10);
 const key = `${date}:${slot}`;
 const log = (...a) => console.log(`[reels ${key}]`, ...a);
@@ -121,8 +119,8 @@ const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")
 // Older entries have no theme field; then there is nothing to avoid and the choice is free.
 const PREV_THEME =
   [...(state.reels ?? [])].sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? ""))).find((r) => r.theme)?.theme ?? "";
-if (state.reels.some((r) => r.key === key && r.status === "published")) {
-  log("already published for this slot; nothing to do");
+if (state.reels.some((r) => r.key === key && isTaken(r))) {
+  log("this slot is already published, or it is not certain that it is not; nothing to do");
   process.exit(0);
 }
 
@@ -366,277 +364,26 @@ const caption = IS_EN ? captionEn() : IS_TEST
 writeFileSync(path.join(out, "caption.txt"), caption);
 log("caption ready (" + caption.length + " chars)");
 
-const entry = {
+// ---- the job for tools/publish/publish.mjs, which puts it on the Page. Nothing here talks to Facebook. ----
+copyFileSync(result.video, path.join(out, "final.mp4"));
+const job = {
   key,
-  mode: MODE,
-  surah: result.surah,
-  from: result.from,
-  to: result.to,
-  reciter: result.reciter,
-  template: result.template,
-  theme: result.theme,
-  clips: result.clips,
-  loudness: result.meas.loudnessLufs,
-  at: new Date().toISOString(),
-  status: "rendered",
+  kind: "reel",
+  file: "final.mp4",
+  caption,
+  ai: aiLabel(result.clips), // true only when this render really made AI stills, so a clip-only Reel is never labelled
+  story: STORY_SLOTS.includes(slot),
+  seconds: Number(result.meas?.ffprobe?.format?.duration),
+  entry: {
+    surah: result.surah,
+    from: result.from,
+    to: result.to,
+    reciter: result.reciter,
+    template: result.template,
+    theme: result.theme,
+    clips: result.clips,
+    loudness: result.meas.loudnessLufs,
+  },
 };
-
-if (MODE !== "publish") {
-  log("dry mode: not publishing");
-  entry.status = "dry-run";
-  writeFileSync(path.join(out, "final.mp4"), readFileSync(result.video));
-  console.log(JSON.stringify(entry));
-  process.exit(0);
-}
-
-// ---- publish (Meta Reels API v25.0): start -> upload bytes -> finish -> poll ----
-let token = process.env.FB_PAGE_TOKEN?.trim();
-const givenToken = token;
-if (!token) {
-  console.error("FB_PAGE_TOKEN missing");
-  process.exit(1);
-}
-const G = `https://graph.facebook.com/${GRAPH_VERSION}`;
-const jf = async (url, init, what) => {
-  const res = await fetch(url, init);
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    const e = body?.error;
-    // Meta puts the useful part in error_subcode / error_user_msg / fbtrace_id; the old line dropped them,
-    // so a rate-limit block (code 368) could only be guessed at. Keep them all on the error.
-    const meta = {
-      http: res.status,
-      code: e?.code ?? null,
-      subcode: e?.error_subcode ?? null,
-      type: e?.type ?? null,
-      userTitle: e?.error_user_title ?? null,
-      userMsg: e?.error_user_msg ?? null,
-      message: e?.message ?? null,
-      fbtraceId: e?.fbtrace_id ?? null,
-    };
-    const parts = [
-      e?.code ? `code ${e.code}` : null,
-      e?.error_subcode ? `subcode ${e.error_subcode}` : null,
-      e?.type ? `type ${e.type}` : null,
-    ].filter(Boolean);
-    const err = new Error(
-      `${what} failed (HTTP ${res.status}${parts.length ? `, ${parts.join(", ")}` : ""}): ${e?.error_user_msg ?? e?.message ?? "no message"}` +
-        (e?.fbtrace_id ? ` [fbtrace ${e.fbtrace_id}]` : ""),
-    );
-    err.meta = meta;
-    throw err;
-  }
-  return body;
-};
-const retry = async (f, what) => {
-  let last;
-  for (let i = 1; i <= 3; i++) {
-    try {
-      return await f();
-    } catch (e) {
-      last = e;
-      log(`${what} attempt ${i}: ${e.message}`);
-      await new Promise((r) => setTimeout(r, 2000 * i));
-    }
-  }
-  throw last;
-};
-try {
-  // A Page token knows its own Page (/me is the Page). A user token does not: then the Page and its own token
-  // come from /me/accounts (REELS_PAGE_ID picks one when the user manages several; otherwise the name must match).
-  const me = await jf(`${G}/me?fields=id,name`, { headers: { Authorization: `Bearer ${token}` } }, "me");
-  let pageId = String(me.id);
-  const acc = await jf(
-    `${G}/me/accounts?fields=id,name,access_token&limit=100`,
-    { headers: { Authorization: `Bearer ${token}` } },
-    "accounts",
-  ).catch(() => null);
-  if (acc?.data?.length) {
-    const wanted = process.env.REELS_PAGE_ID?.trim();
-    const hits = acc.data.filter((p) => (wanted ? p.id === wanted : /محراب|mihrab/i.test(p.name ?? "")));
-    const pick = hits.length === 1 ? hits[0] : acc.data.length === 1 ? acc.data[0] : null;
-    if (!pick) {
-      throw new Error(
-        `the token manages ${acc.data.length} Pages and none could be chosen; set the variable REELS_PAGE_ID to the Page id`,
-      );
-    }
-    pageId = pick.id;
-    token = pick.access_token;
-    log(`using the Page "${pick.name}" (${acc.data.length} managed)`);
-  }
-  const start = await retry(
-    () =>
-      jf(
-        `${G}/${pageId}/video_reels`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: new URLSearchParams({ upload_phase: "start" }),
-        },
-        "start",
-      ),
-    "start",
-  );
-  const videoId = String(start.video_id);
-  const uploadUrl = start.upload_url ?? `https://rupload.facebook.com/video-upload/${GRAPH_VERSION}/${videoId}`;
-  entry.videoId = videoId;
-  entry.status = "started";
-  const bytes = readFileSync(result.video);
-  await retry(async () => {
-    const b = await jf(
-      uploadUrl,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `OAuth ${token}`,
-          offset: "0",
-          file_size: String(statSync(result.video).size),
-          "Content-Type": "application/octet-stream",
-        },
-        body: bytes,
-      },
-      "upload",
-    );
-    if (b?.success === false) throw new Error("upload refused");
-  }, "upload");
-  entry.status = "uploaded";
-  // Meta asks for a disclosure on AI content: is_ai_generated on the finish call. It is true only when this render
-  // really made AI stills, so a clip-only Reel is never labelled (see tools/shared/ai-label.mjs).
-  const aiUsed = aiLabel(result.clips);
-  const finishBody = new URLSearchParams({
-    upload_phase: "finish",
-    video_id: videoId,
-    video_state: "PUBLISHED",
-    description: caption,
-    [AI_LABEL_FIELD]: String(aiUsed),
-  });
-  const finishReel = () =>
-    retry(
-      () =>
-        jf(
-          `${G}/${pageId}/video_reels`,
-          { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: finishBody },
-          "finish",
-        ),
-      "finish",
-    );
-  try {
-    await finishReel();
-    entry.aiLabel = `sent:${aiUsed}`;
-  } catch (e) {
-    // A disclosure must never cost a Reel: send the same finish without the field, keep the reason in the log, and
-    // let the entry show that this Reel went out unlabelled.
-    log("AI label refused, finishing without it:", String(e.message).slice(0, 200));
-    entry.aiLabel = `refused:${aiUsed}: ` + String(e.message).slice(0, 200);
-    finishBody.delete(AI_LABEL_FIELD);
-    await finishReel();
-  }
-  entry.status = "finished";
-  for (let i = 0; i < 20; i++) {
-    // Right after "finish" the video can be unreadable for a moment (HTTP 400, code 100, seen on 2026-12-19 for g1):
-    // that is not a failure, so look again; only after all the tries is the Reel left as "finished-unconfirmed".
-    let s;
-    try {
-      s = (await jf(`${G}/${videoId}?fields=status`, { headers: { Authorization: `Bearer ${token}` } }, "status")).status ?? {};
-    } catch (e) {
-      if (i === 19) throw e;
-      log("status not readable yet, looking again:", String(e.message).slice(0, 120));
-      await new Promise((r) => setTimeout(r, 15000));
-      continue;
-    }
-    log(
-      "status:",
-      JSON.stringify({
-        video: s.video_status,
-        up: s.uploading_phase?.status,
-        proc: s.processing_phase?.status,
-        pub: s.publishing_phase?.status,
-      }),
-    );
-    const err = s.processing_phase?.error?.message ?? s.publishing_phase?.error?.message;
-    if (s.video_status === "error" || err) throw new Error("platform error: " + (err ?? "unknown"));
-    if (s.publishing_phase?.status === "complete") {
-      entry.status = "published";
-      break;
-    }
-    await new Promise((r) => setTimeout(r, 15000));
-  }
-  // ---- Story: the same video as a Page video Story (5 Quran slots a day). A Story failure never fails the Reel. ----
-  const dur = result.meas?.durationSec ?? Number(result.meas?.ffprobe?.format?.duration);
-  if (STORY_SLOTS.includes(slot) && (entry.status === "published" || entry.status === "finished")) {
-    if (!(dur > 0 && dur <= 60)) {
-      entry.story = "skipped: longer than 60 s";
-      log(entry.story);
-    } else {
-      try {
-        const st = await retry(
-          () =>
-            jf(
-              `${G}/${pageId}/video_stories`,
-              { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: new URLSearchParams({ upload_phase: "start" }) },
-              "story start",
-            ),
-          "story start",
-        );
-        const sid = String(st.video_id);
-        await retry(async () => {
-          const b = await jf(
-            st.upload_url ?? `https://rupload.facebook.com/video-upload/v25.0/${sid}`,
-            {
-              method: "POST",
-              headers: {
-                Authorization: `OAuth ${token}`,
-                offset: "0",
-                file_size: String(statSync(result.video).size),
-                "Content-Type": "application/octet-stream",
-              },
-              body: bytes,
-            },
-            "story upload",
-          );
-          if (b?.success === false) throw new Error("story upload refused");
-        }, "story upload");
-        let ready = false;
-        for (let i = 0; i < 12 && !ready; i++) {
-          const s =
-            (await jf(`${G}/${sid}?fields=status`, { headers: { Authorization: `Bearer ${token}` } }, "story status")).status ?? {};
-          log("story status:", JSON.stringify({ video: s.video_status, proc: s.processing_phase?.status }));
-          if (s.video_status === "error") throw new Error("story processing error");
-          ready = s.video_status === "ready" || s.processing_phase?.status === "complete";
-          if (!ready) await new Promise((r) => setTimeout(r, 10000));
-        }
-        const fin = await jf(
-          `${G}/${pageId}/video_stories`,
-          {
-            method: "POST",
-            headers: { Authorization: `Bearer ${token}` },
-            body: new URLSearchParams({ upload_phase: "finish", video_id: sid }),
-          },
-          "story finish",
-        );
-        entry.story = fin?.success === false ? "refused" : "published";
-        entry.storyVideoId = sid;
-        if (fin?.post_id) entry.storyPostId = String(fin.post_id);
-        log("story: " + entry.story);
-      } catch (e) {
-        entry.story = "failed: " + String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***").slice(0, 300);
-        console.error(entry.story);
-      }
-    }
-  }
-} catch (e) {
-  entry.status = entry.status === "finished" ? "finished-unconfirmed" : "failed";
-  entry.error = String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***");
-  if (e.meta) entry.errorMeta = e.meta;
-  console.error(entry.error);
-}
-// The log keeps one entry per slot, so the old entry is replaced below. Carry its attempt count forward,
-// otherwise every retry looked like the first one and the workflow's "three failures then leave it" guard
-// could never fire.
-const previous = (state.reels ?? []).find((r) => r.key === key);
-entry.attempts = (previous?.status === "failed" ? Number(previous.attempts ?? 1) : 0) + 1;
-state.reels = trimLog(state.reels.filter((r) => r.key !== key).concat(entry), new Date());
-mkdirSync(path.dirname(stateFile), { recursive: true });
-writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
-console.log(JSON.stringify(entry));
-process.exit(entry.status === "published" || entry.status === "finished-unconfirmed" ? 0 : 1);
+writeFileSync(path.join(out, "post.json"), JSON.stringify(job, null, 2) + "\n");
+console.log(JSON.stringify({ key, ...job.entry }));

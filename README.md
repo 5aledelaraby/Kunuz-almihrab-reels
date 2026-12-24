@@ -129,7 +129,20 @@ What the watchdog tells apart:
 | the last posts were refused with code 368 or a throttling code | limited by Facebook | nothing; the chain stays quiet by itself (below) |
 | no run is alive and none is waiting | stalled | starts it again |
 
-**Quiet time after a Facebook limit** (`tools/chain/limits.mjs`): after code 368 nothing is tried for 6 hours, after a second refusal in a row 12, then 24. For the throttling codes (4, 17, 32, 341, 613, 80001) it is 1, 2, 4 and 8 hours. One post that goes through ends it. A slot chosen by hand is not held back, so one test run by hand is always possible.
+## Every post at most once (2026-12-25)
+
+Making a post and publishing it are two programs. `publish-reel.mjs` and `publish-post.mjs` only make it (`out/<slot>/post.json` and the picture or video); they never see the Page's token. `tools/publish/publish.mjs` is the only thing that posts, and a dry run leaves it out.
+
+Facebook has no "only once" for a post, and a run can be killed between "it is public" and "it is written down". So every step is written in the log before it is taken (`tools/publish/once.mjs`): `claimed`, then `publishing`, then the request goes out, then `finished` and `published`. A run that finds a post left at `publishing` or later does not post it: it asks Facebook what became of it. Public: the log is corrected. Certainly not public: the slot is free again. Nobody can tell: the slot stays taken, because one post less is a small loss and the same Reel twice is not.
+
+- The log on `reels-state` is changed with one atomic step (`tools/shared/state.mjs`), so two runs at the same moment cannot both take a slot or erase each other's entry. When the log cannot be read or saved, nothing is posted.
+- Before posting, the Page's own posts of the last day are compared with the text, so even a lost log does not lead to a second post.
+- A Reel that Facebook has not confirmed within five minutes stays `finished` and is confirmed by a later run. Until 2026-12-24 such a Reel could be posted again.
+- `tests/publish-once.test.mjs` runs the real commands against a stand-in for Facebook, kills them at the worst moments, runs them again and at the same time, and counts the posts.
+
+## Quiet time after a Facebook limit
+
+`tools/chain/limits.mjs`: after code 368 nothing is tried for 6 hours, after a second refusal in a row 12, then 24. For the throttling codes (4, 17, 32, 341, 613, 80001) it is 1, 2, 4 and 8 hours. One post that goes through ends it. A slot chosen by hand is not held back, so one test run by hand is always possible.
 
 Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` makes one missed slot. `tests/chain.test.mjs` plays days of the chain on a model of GitHub's queue, with runs by hand at random moments and with GitHub failing.
 
