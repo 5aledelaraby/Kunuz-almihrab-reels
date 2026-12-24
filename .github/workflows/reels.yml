@@ -95,6 +95,16 @@ jobs:
           # iftar (about 15:00-15:30 UTC in Mecca and Cairo in winter). Outside Ramadan these never run.
           RAMADAN_TABLE: "k1:2:36 k3:12:38"
         run: node tools/chain/plan.mjs state/reels-log.json
+      - name: Write the decision on the status page
+        if: steps.plan.outputs.mode == 'publish'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+          PLAN_DATE: ${{ steps.plan.outputs.date }}
+          WHY: ${{ steps.plan.outputs.why }}
+          LEFT: ${{ steps.plan.outputs.left }}
+        run: node tools/status/note.mjs plan
 
       - uses: actions/setup-node@v4
         if: steps.plan.outputs.go == 'true'
@@ -116,6 +126,7 @@ jobs:
           SLOT: ${{ steps.plan.outputs.slots }}
         run: node tools/shared/ai-quota.mjs book "$SLOT" "out/$SLOT"
       - name: Make the Reel
+        id: make
         if: steps.plan.outputs.go == 'true'
         env:
           REELS_DATE: ${{ steps.plan.outputs.date }} # the planned day, also when the run crosses midnight UTC
@@ -124,10 +135,20 @@ jobs:
           CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
           SLOT: ${{ steps.plan.outputs.slots }}
         run: |
+          set -o pipefail
           case "$SLOT" in
-            p[1-5]|[itqrw][0-9]) node tools/posts/publish-post.mjs "$SLOT" "out/$SLOT" state/reels-log.json ;;
-            *) node tools/reels-studio/publish-reel.mjs "$SLOT" "out/$SLOT" state/reels-log.json ;;
+            p[1-5]|[itqrw][0-9]) maker=tools/posts/publish-post.mjs ;;
+            *) maker=tools/reels-studio/publish-reel.mjs ;;
           esac
+          node "$maker" "$SLOT" "out/$SLOT" state/reels-log.json 2>&1 | tee state/make.log
+      - name: Write down why the post could not be made
+        if: failure() && steps.make.outcome == 'failure' && steps.plan.outputs.mode == 'publish'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+          PLAN_DATE: ${{ steps.plan.outputs.date }}
+        run: node tools/status/note.mjs not-made state/make.log
       - name: Write down how many AI pictures were really used
         if: always() && steps.plan.outputs.go == 'true'
         env:
@@ -178,15 +199,15 @@ jobs:
           path: out/*/frame-*.jpg
           retention-days: 30
           if-no-files-found: ignore
-      - name: Tell the owner on Telegram
+      - name: Tell the owner on Telegram which post failed and why
         if: failure()
         env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+          PLAN_DATE: ${{ steps.plan.outputs.date }}
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          # only when both repository secrets exist; the message holds no secret, only the link of the failed run
-          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "no Telegram secrets; skipping"; exit 0; fi
-          curl -sS --max-time 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=⚠️ كنوز المحراب: فشل تشغيل ${{ github.workflow }} (${{ github.event_name }}). التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -o /dev/null || echo "telegram not reachable"
+        run: node tools/status/tell.mjs
 
   # The chain. GitHub's own clock fires only every few hours here, so every publishing run puts the next one in the queue
   # as its first step (above), whatever started it itself. This job only holds the queue for a few minutes, so the runs do

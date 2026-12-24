@@ -12,9 +12,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { trimLog } from "./log.mjs";
+import { statusPage } from "../status/page.mjs";
 
 const BRANCH = "refs/heads/reels-state";
 const LOG = "reels-log.json";
+/** The status page goes into the same commit as the log. A mistake in it must never cost the log. */
+const withStatusPage = (state, now) => {
+  try {
+    return { "README.md": statusPage(state, now) };
+  } catch (e) {
+    console.log(`::warning::the status page could not be written: ${e.message}`);
+    return {};
+  }
+};
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function stateStore({
@@ -22,7 +32,7 @@ export function stateStore({
   token = process.env.GH_TOKEN,
   now = () => new Date(),
   retryMs = Number(process.env.STATE_RETRY_MS ?? 1500),
-  extraFiles = () => ({}), // (state) => { "README.md": "..." }, written in the same commit
+  extraFiles = withStatusPage, // (state, now) => { name: text }, written in the same commit
 } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "reels-state-"));
   // The token goes to git through the environment: never in a command line, an address or an error message.
@@ -63,7 +73,7 @@ export function stateStore({
     }
   };
   const commit = (state) => {
-    const files = { [LOG]: JSON.stringify(state, null, 2) + "\n", ...extraFiles(state) };
+    const files = { [LOG]: JSON.stringify(state, null, 2) + "\n", ...extraFiles(state, now()) };
     const tree = Object.entries(files)
       .map(([name, text]) => `100644 blob ${must(["hash-object", "-w", "--stdin"], text).out}\t${name}`)
       .join("\n");
