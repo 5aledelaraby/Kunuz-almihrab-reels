@@ -34,9 +34,9 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 
 ## Running it
 
-- Secret: `FB_PAGE_TOKEN` (a never-expiring token; the Page and its own token are found through `/me/accounts`). Variables: `REELS_MODE` (`publish` to post on schedule; anything else pauses it), optional `REELS_PAGE_ID`.
+- Secret: `FB_PAGE_TOKEN` (a never-expiring token; the Page and its own token are found through `/me/accounts`). Variables: `REELS_MODE` (`publish` posts; `pause` stops everything), optional `REELS_PAGE_ID`.
 - Manual run: Actions > Reels > Run workflow, pick a slot and `dry` (renders and checks, posts nothing, keeps the result for a day) or `publish`.
-- **Pause everything:** set `REELS_MODE` to anything but `publish`.
+- **Pause everything:** set `REELS_MODE` to `pause` under Settings > Secrets and variables > Actions > Variables (works from a phone browser). It is the first thing the workflow checks, so a paused run renders nothing and never calls Meta, on a schedule or started by hand; set it back to `publish` to resume.
 - **Remove a reciter** (for example after a copyright claim): delete its id from `config/reciters.json`.
 - **Reciters in use (2026-12-20): EveryAyah only, 32 reciters.** Earlier Reels with Quran Foundation reciters 7, 3 and 161 had a ~0.8 s dropout on the owner's phone, but the files are clean and the diagnostic Reels x1 (Quran Foundation reciters) and x2 (EveryAyah reciters) both played without a dropout, so the cause is still unknown. On the owner's decision every Reel and Story uses the reciters in `config/reciters.json`, and Mishary Alafasy has weight 15 so he is about a third of the rotation. Left out on purpose: Abdul Basit (Facebook copyright claim), Mujawwad styles (too slow for 90 s), Husary Muallim, Warsh (different reading, text would not match), translations and recordings under 64 kbps. If a dropout comes back, note the slot and reciter from the run log and remove that reciter.
 - **Add or change content:** edit `tools/shared/content.mjs` (lists of passages and Prophet stories). `npm test` checks that every ayah exists in the Tanzil file and that every Prophet has a name in every language.
