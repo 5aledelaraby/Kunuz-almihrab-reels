@@ -13,7 +13,10 @@ import { hijriOf, hashtags } from "../reels-studio/hijri.mjs";
 import { LANGS, intlHashtags } from "./langs.mjs";
 import { PROPHETS, TAFSIR_AYAT } from "../shared/content.mjs";
 import { isTaken } from "../shared/log.mjs";
+import { STORY_PLACES, placeOf } from "../shared/rotation.mjs";
+import { fitPost } from "./fit.mjs";
 import { buildQuiz } from "./quiz.mjs";
+import { askedToday } from "../chain/plan.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const require = createRequire(path.join(repo, "package.json"));
@@ -58,12 +61,13 @@ if (kind === "quiz") {
     dayNo,
     tag: hashtags({ n: dayNo, date: dateObj, h: hijri, isDua: false }),
     reciters: cfg.enabled.map((id) => cfg.names?.[id]).filter(Boolean),
+    asked: askedToday(state.reels, dateObj),
   });
   card = q.card;
   caption = q.caption;
   surahNo = q.surahNo;
 } else if (kind === "prophet") {
-  const k = Math.floor(n / SLOTS.length) * 3 + ["p1", "p3", "p5", "i1", "i3"].indexOf(slot);
+  const k = placeOf(dayNo, STORY_PLACES[slot], 3, PROPHETS.length);
   const [name, salam, hook, s, from, to] = PROPHETS[k % PROPHETS.length];
   const tanzil = readFileSync(path.join(repo, "data/sources/tanzil-quran-uthmani-marks-1.1.txt"), "utf8")
     .split("\n")
@@ -114,7 +118,7 @@ if (kind === "quiz") {
   const SITE = JSON.parse(readFileSync(path.join(repo, "data/site-sections.json"), "utf8"));
   // w1..w5: five a day in Arabic, five consecutive sections each day (so none twice on one day and every section in turn), with four wordings
   const W = slot.startsWith("w");
-  const k = W ? dayNo * 5 + Number(slot.slice(1)) - 1 + 8 : Math.floor(n / SLOTS.length) * 4 + ["t1", "t2", "t3", "t4"].indexOf(slot);
+  const k = W ? dayNo * 5 + Number(slot.slice(1)) - 1 + 8 : dayNo * 4 + ["t1", "t2", "t3", "t4"].indexOf(slot);
   const sec = SITE.sections[(W ? k : k * 5) % SITE.sections.length]; // 5 and 17 share no factor: every section in turn
   const lc = LG ? LG.code : "ar";
   const label = sec.label[lc];
@@ -140,10 +144,9 @@ if (kind === "quiz") {
     .map((l) => l.split("|"))
     .map(([su, ay, ...t]) => ({ s: +su, a: +ay, t: t.join("|") }));
   const surahs = JSON.parse(readFileSync(path.join(repo, "data/surah-names.json"), "utf8"));
-  const k0 = Math.floor(n / SLOTS.length);
   let done = false;
   for (let t = 0; t < TAFSIR_AYAT.length && !done; t++) {
-    const [s, a] = TAFSIR_AYAT[(k0 + t) % TAFSIR_AYAT.length];
+    const [s, a] = TAFSIR_AYAT[(dayNo + t) % TAFSIR_AYAT.length];
     const res = await fetch(`https://api.alquran.cloud/v1/ayah/${s}:${a}/ar.muyassar`);
     if (!res.ok) continue;
     const d = (await res.json()).data;
@@ -168,8 +171,8 @@ if (kind === "quiz") {
   }
   if (!done) throw new Error("no ayah with a usable Muyassar text");
 } else {
-  const k = Math.floor(n / SLOTS.length) * 2 + (slot === "i2" ? 1 : 0);
-  surahNo = ((k * 7) % 114) + 1; // 7 and 114 share no factor: every surah comes up once in 114 posts
+  // 7 and 114 share no factor: each slot comes past every surah in 114 days, and i2 is half a round away from p2
+  surahNo = (((dayNo + (slot === "i2" ? 57 : 0)) * 7) % 114) + 1;
   const res = await fetch(`https://api.quran.com/api/v4/chapters/${surahNo}?language=ar`);
   if (!res.ok) throw new Error(`chapters API HTTP ${res.status}`);
   const c = (await res.json()).chapter;
@@ -224,11 +227,13 @@ const html = `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
 @font-face{font-family:P;font-weight:400 700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-500-normal.woff2")})}
 @font-face{font-family:P;font-weight:700;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2")})}
-html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidden;font-family:P;direction:${LG?.dir ?? "rtl"}}
+${/* the files above hold Arabic letters only; these are the Latin letters of the same typeface (until 2026-12-25 the browser put its own serif there) */ ""}
+${["latin", "latin-ext"].flatMap((set, i) => [500, 700].map((w) => `@font-face{font-family:L${i};font-weight:${w === 700 ? 700 : "400 600"};src:url(${font(`ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-${set}-${w}-normal.woff2`)})}`)).join("\n")}
+html,body{margin:0;width:1080px;height:1350px;background:${TH[2]};overflow:hidden;font-family:P,L0,L1,sans-serif;direction:${LG?.dir ?? "rtl"}}
 .bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,${TH[0]} 0,${TH[1]} 55%,${TH[2]} 100%)}
 .top{position:absolute;top:90px;width:1080px;text-align:center;color:${TH[4]};font-weight:700;font-size:54px}
 .hook{position:absolute;top:210px;width:900px;left:90px;text-align:center;color:#F6F2E9;font-size:44px;line-height:1.6}
-.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;direction:${kind === "surah" ? (LG?.dir ?? "rtl") : "rtl"};font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" || card.px ? "P" : "Q"}}
+.body{position:absolute;left:90px;width:900px;top:330px;height:${card.tafsir ? 420 : 600}px;display:flex;align-items:center;justify-content:center;text-align:center;color:#F6F2E9;white-space:pre-line;direction:${kind === "surah" ? (LG?.dir ?? "rtl") : "rtl"};font-size:${bodyPx}px;line-height:${kind === "surah" ? 1.9 : 2.1};font-family:${kind === "surah" || card.px ? "P,L0,L1,sans-serif" : "Q"}}
 .taf{position:absolute;left:90px;width:900px;top:800px;text-align:center;color:#E8EEE9;font-size:38px;line-height:1.8;white-space:pre-line}
 .tj{color:#FFD166;text-shadow:0 0 18px rgba(255,209,102,.55)}
 .foot{position:absolute;top:1030px;width:1080px;text-align:center;color:${TH[4]};font-size:40px}
@@ -242,9 +247,14 @@ const { chromium } = require("playwright");
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1080, height: 1350 } });
 await page.goto(pathToFileURL(path.join(out, "card.html")).href);
-await page.evaluate(() => document.fonts.ready);
+await page.evaluate(async () => {
+  for (const f of ["80px Q", "44px P", "700 54px P", "44px L0", "700 54px L0", "44px L1", "700 54px L1"]) await document.fonts.load(f, "بAş");
+  await document.fonts.ready;
+});
+const clash = await page.evaluate(fitPost);
 await page.screenshot({ path: png });
 await browser.close();
+if (clash.length) throw new Error(`the text of the picture does not fit: ${clash.join(", ")}`);
 }
 writeFileSync(path.join(out, "caption.txt"), caption);
 log(`kind ${kind}, surah ${surahNo}, image and caption ready (${caption.length} chars)`);

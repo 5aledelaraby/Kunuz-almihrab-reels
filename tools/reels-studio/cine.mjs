@@ -104,7 +104,8 @@ async function shot(body, file) {
   await page.evaluate(async () => { await Promise.all([document.fonts.load("74px Q", "ب"), document.fonts.load("30px P", "ب")]); await document.fonts.ready; });
   // Fit the card: the ayah shrinks to fit, the reference line never wraps, and neither ever reaches the footer.
   const fit = await page.evaluate(fitCard, { en: !!TR, start: top, bottom: CARD_BOTTOM_LIMIT, minHeight: CARD_MIN_HEIGHT, minTop: CARD_MIN_TOP, refStart: REF_FONT_START, refFloor: REF_FONT_FLOOR });
-  if (fit?.over > 0) console.error(`text does not fit above the footer: ${fit.over}px over at ${fit.font}px, top ${fit.top}`);
+  // Never a Reel whose text runs into the footer: publish-reel.mjs goes on to the next passage.
+  if (fit?.over > 0) fail(`the text does not fit above the footer: ${fit.over}px over at ${fit.font}px, top ${fit.top}`);
   if (fit && fit.refFont < REF_FONT_START) console.error(`reference line shrunk to ${fit.refFont}px to stay on one line`);
   await page.screenshot({ path: file, omitBackground: true });
 }
