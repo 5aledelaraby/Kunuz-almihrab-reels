@@ -9,7 +9,6 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, rmSyn
 import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMADAN_PASSAGES } from "../shared/content.mjs";
 import { hijriOf, hashtags, hashtagsEn } from "./hijri.mjs";
-import { AI_REELS_PER_DAY, aiBudget } from "../shared/budget.mjs";
 import { aiLabel } from "../shared/ai-label.mjs";
 import { isTaken } from "../shared/log.mjs";
 import { passageWords, estimatedSeconds, MAX_ESTIMATED_SECONDS } from "./passage-length.mjs";
@@ -217,9 +216,11 @@ async function englishFor(surah, from, to) {
   return { tr, name, line: `Surah ${name} · ${ayahs}`, ayahs };
 }
 
-// ---- AI picture budget (see tools/shared/budget.mjs): at most three Reels a day, one per eight-hour block ----
-const budget = aiBudget(state.reels, new Date());
-log(`ai pictures: ${budget.allowed ? "on" : "off"} (${budget.used}/${AI_REELS_PER_DAY} today, ${budget.inBlock} in this block)`);
+// ---- AI pictures: only when tools/shared/ai-quota.mjs booked them for this Reel ----
+const booking = existsSync(path.join(out, "ai.json")) ? JSON.parse(readFileSync(path.join(out, "ai.json"), "utf8")) : { allowed: false, why: "no pictures were booked" };
+let aiAllowed = booking.allowed, aiWhy = booking.why;
+const aiUsed = { spent: 0, usedUp: false };
+log(`AI pictures: ${aiAllowed ? "yes" : `no (${aiWhy})`}`);
 
 // ---- plan, render, gate; on a timing or gate failure move on to the next passage (at most 6 tries) ----
 let result = null;
@@ -293,10 +294,19 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
     RECITER: String(reciter),
     FOOTAGE_SEED: String(n + attempt),
     PREV_THEME,
-    AI_PICTURES: budget.allowed ? "1" : "0",
+    AI_PICTURES: aiAllowed ? "1" : "0",
+    AI_WHY: aiWhy ?? "",
     TR_JSON: en ? JSON.stringify(en.tr) : "",
     EN_SURAH: en ? en.name : "",
   });
+  const madeFile = path.join(dir, "ai-made.json");
+  if (aiAllowed && existsSync(madeFile)) {
+    const made = JSON.parse(readFileSync(madeFile, "utf8"));
+    aiUsed.spent += made.spent;
+    aiUsed.usedUp ||= made.usedUp;
+    // The booking is for one set of pictures. If this try does not pass, the next one uses the clips.
+    if (made.spent || made.usedUp) { aiAllowed = false; aiWhy = made.usedUp ? "Cloudflare: the free allowance of the day is used up" : "the AI pictures went into a try that did not pass"; }
+  }
   if (r.status !== 0) {
     log("render failed:", String(r.stderr || r.stdout).slice(-600));
     continue;
@@ -324,10 +334,16 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   if (checks.some(([, ok]) => !ok)) continue;
   const usedFile = path.join(dir, "footage-used.json");
   const clips = existsSync(usedFile) ? JSON.parse(readFileSync(usedFile, "utf8")) : undefined;
+  const backgroundsFile = path.join(dir, "backgrounds.json");
+  const backgrounds = existsSync(backgroundsFile) ? JSON.parse(readFileSync(backgroundsFile, "utf8")) : undefined;
+  if (backgrounds) log(`backgrounds: ${backgrounds.ai} AI pictures, ${backgrounds.clips} video clips${backgrounds.why ? ` (${backgrounds.why})` : ""}`);
   // cine.mjs prints the theme it chose; the log keeps it so the next Reel can avoid it
   const theme = String(r.stdout).match(/^theme ([a-z]+),/m)?.[1];
-  result = { surah, from, to, reciter, template, video, meas, en, clips, theme };
+  result = { surah, from, to, reciter, template, video, meas, en, clips, theme, backgrounds };
 }
+// Only written here, at an orderly end: without this file ai-quota.mjs keeps the whole booking, so a killed render counts
+// as ten pictures and never as none.
+if (aiUsed.spent || booking.allowed) writeFileSync(path.join(out, "ai-used.json"), JSON.stringify(aiUsed));
 if (!result) {
   console.error("no passage passed the quality gate");
   process.exit(1);
@@ -382,6 +398,7 @@ const job = {
     template: result.template,
     theme: result.theme,
     clips: result.clips,
+    backgrounds: result.backgrounds,
     loudness: result.meas.loudnessLufs,
   },
 };
