@@ -108,6 +108,13 @@ jobs:
           grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ | xargs -r sudo rm -f
           npx playwright install --with-deps chromium
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Book the AI pictures, or say why this Reel uses video clips
+        if: steps.plan.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_AI: ${{ secrets.CF_AI_TOKEN != '' && secrets.CF_ACCOUNT_ID != '' }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+        run: node tools/shared/ai-quota.mjs book "$SLOT" "out/$SLOT"
       - name: Make the Reel
         if: steps.plan.outputs.go == 'true'
         env:
@@ -121,6 +128,12 @@ jobs:
             p[1-5]|[itqrw][0-9]) node tools/posts/publish-post.mjs "$SLOT" "out/$SLOT" state/reels-log.json ;;
             *) node tools/reels-studio/publish-reel.mjs "$SLOT" "out/$SLOT" state/reels-log.json ;;
           esac
+      - name: Write down how many AI pictures were really used
+        if: always() && steps.plan.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+        run: node tools/shared/ai-quota.mjs settle "out/$SLOT"
       - name: Publish it
         # The only step that can post. At most once, also when a run is killed or repeated: see tools/publish/once.mjs.
         if: steps.plan.outputs.go == 'true' && steps.plan.outputs.mode == 'publish'

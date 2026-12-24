@@ -126,15 +126,16 @@ cuts.push(total);
 const N = cuts.length - 1;
 
 const themes = themedClips(loadRegistry(repo));
-// publish-reel.mjs decides from the day's budget (tools/shared/budget.mjs); a standalone run keeps the old rule.
+// publish-reel.mjs passes on what the ledger allowed (tools/shared/budget.mjs); a standalone run keeps the old rule.
 const useAi = process.env.AI_PICTURES === undefined ? seed % 2 === 0 : process.env.AI_PICTURES === "1";
 // The theme has to fill this Reel's cuts from its own clips; an AI Reel only needs the theme's prompt, so it can use any theme.
 // PREV_THEME is the theme of the last Reel that was published, so two Reels in a row do not land on the same one.
-const theme = pickTheme(themes, seed, useAi ? 1 : N, process.env.PREV_THEME || "");
+let theme = pickTheme(themes, seed, useAi ? 1 : N, process.env.PREV_THEME || "");
 if (!theme) fail("no theme has enough clips");
 const turn = Math.floor(seed / themes.length);
 const scenes = [];
 const used = [];
+let aiWhy = useAi ? "" : process.env.AI_WHY || "not asked for"; // why this Reel has fewer AI pictures than scenes
 // AI backgrounds: one picture per scene, each with its own prompt, so nothing repeats inside a Reel.
 // MAX_AI_STILLS keeps a Reel inside the free Workers AI daily allocation; a Reel with more scenes than that,
 // or a picture that fails, tops up from the video clips instead of showing the same picture twice.
@@ -145,15 +146,23 @@ const AI_VARIATIONS = [
   "dramatic storm light", "calm blue hour", "long exposure with soft motion",
   "strong foreground leading the eye",
 ];
+let spent = 0;
 if (useAi) {
   for (let i = 0; i < Math.min(N, MAX_AI_STILLS); i++) {
     const prompt = `${theme.prompt}, ${AI_VARIATIONS[(seed + i) % AI_VARIATIONS.length]}`;
-    const f = await aiImage(prompt, path.join(work, `ai${i}.jpg`), seed * 100 + i);
-    if (!f) break;
-    scenes.push({ file: f, still: true });
+    const r = await aiImage(prompt, path.join(work, `ai${i}.jpg`), seed * 100 + i);
+    if (r.spent) spent++;
+    // written after every picture, so the count is right even when the render dies later
+    writeFileSync(path.join(out, "ai-made.json"), JSON.stringify({ spent, usedUp: r.usedUp }));
+    if (!r.file) { aiWhy = r.why; break; }
+    scenes.push({ file: r.file, still: true });
   }
   if (scenes.length) used.push("ai:" + theme.name);
+  // Not one picture: this is an ordinary clip Reel now, so it gets a theme with enough clips for all its cuts.
+  else theme = pickTheme(themes, seed, N, process.env.PREV_THEME || "");
 }
+const aiPictures = scenes.length;
+if (aiPictures && aiPictures < N && !aiWhy) aiWhy = `at most ${MAX_AI_STILLS} AI pictures a Reel`;
 if (scenes.length < N) {
   const cand = walk(theme.clips, turn, N - scenes.length + 3);
   if (seed % 3 === 0 && !scenes.length) { const px = await pixabayClip(seed); if (px) cand.unshift(px); }
@@ -170,7 +179,8 @@ const transition = TRANSITION;
 console.log(`theme ${theme.name}, transition ${transition}, ${N} scenes from ${scenes.length}, ${n} phrases`);
 // Also on stderr: publish-reel.mjs keeps a successful render's stderr, so this survives in the run log and says
 // whether the backgrounds were AI pictures or footage clips.
-console.error(`backgrounds: ${N} cuts, ${scenes.length} pictures, ${used.join(",") || "none"}`);
+console.error(`backgrounds: ${N} cuts, ${aiPictures} AI pictures, ${scenes.length - aiPictures} video clips${aiWhy ? ` (${aiWhy})` : ""}, ${used.join(",") || "none"}`);
+writeFileSync(path.join(out, "backgrounds.json"), JSON.stringify({ ai: aiPictures, clips: scenes.length - aiPictures, ...(aiWhy ? { why: aiWhy } : {}) }));
 writeFileSync(path.join(out, "footage-used.json"), JSON.stringify(used));
 
 const args = ["-y", "-v", "error"];

@@ -342,38 +342,6 @@ test("pixabay candidates: long nature clips only, no people or buildings, no key
   assert.equal(c[0].license, "Pixabay Content License");
 });
 
-test("ai budget: three Reels a day, at most one in each eight-hour block", async () => {
-  const { aiBudget, AI_REELS_PER_DAY, AI_BLOCK_HOURS } = await import("../tools/shared/budget.mjs");
-  assert.equal(AI_REELS_PER_DAY, 3);
-  assert.equal(AI_BLOCK_HOURS, 8);
-  const ai = (at) => ({ at, clips: ["ai:desert"] });
-  const clips = (at) => ({ at, clips: ["mixkit-1", "mixkit-2"] });
-  const now = new Date("2026-12-22T09:00:00Z"); // block 1
-
-  assert.deepEqual(aiBudget([], now), { used: 0, inBlock: 0, block: 1, allowed: true });
-  assert.deepEqual(aiBudget(undefined, now), { used: 0, inBlock: 0, block: 1, allowed: true });
-
-  // yesterday's AI Reels and today's clip Reels do not use the budget
-  assert.equal(aiBudget([ai("2026-12-21T09:00:00Z"), clips("2026-12-22T09:30:00Z")], now).allowed, true);
-
-  // one already in this block: the next Reel of the block uses the clips, though the day still has room
-  const sameBlock = aiBudget([ai("2026-12-22T08:30:00Z")], now);
-  assert.equal(sameBlock.used, 1);
-  assert.equal(sameBlock.inBlock, 1);
-  assert.equal(sameBlock.allowed, false);
-
-  // two in earlier blocks and none in this one: this is the third and last of the day
-  const third = aiBudget([ai("2026-12-22T00:10:00Z"), ai("2026-12-22T03:00:00Z")], now);
-  assert.equal(third.used, 2);
-  assert.equal(third.inBlock, 0);
-  assert.equal(third.allowed, true);
-
-  // three already today: nothing more, even with the block free
-  const spent = aiBudget([ai("2026-12-22T00:10:00Z"), ai("2026-12-22T03:00:00Z"), ai("2026-12-22T04:00:00Z")], now);
-  assert.equal(spent.used, 3);
-  assert.equal(spent.allowed, false);
-});
-
 test("posting log: trimmed to the last two weeks so the state branch stops growing", async () => {
   const { trimLog, LOG_DAYS } = await import("../tools/shared/log.mjs");
   assert.equal(LOG_DAYS, 14);
