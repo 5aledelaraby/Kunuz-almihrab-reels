@@ -1,7 +1,8 @@
 name: Health
 
 # Once a day: is the token still valid, and did the posting really happen in the last 26 hours?
-# A problem makes this run fail, and GitHub emails the owner. Posts nothing itself; it only starts the posting chain again if it has stopped.
+# A problem makes this run fail, and GitHub emails the owner. Posts nothing.
+# Starting a stopped chain again is the watchdog's work (watchdog.yml).
 on:
   schedule:
     - cron: "41 5 * * *"
@@ -9,7 +10,6 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   health:
@@ -29,14 +29,6 @@ jobs:
           else
             echo '{"reels":[]}' > state/reels-log.json
           fi
-      - name: Restart the posting chain if it has stopped
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          n=$(gh run list --workflow reels.yml --repo "${{ github.repository }}" --limit 30 --json status --jq '[.[] | select(.status=="queued" or .status=="in_progress" or .status=="waiting" or .status=="pending")] | length')
-          echo "reels runs waiting or running: $n"
-          if [ "$n" = "0" ] && [ "${{ vars.REELS_MODE }}" = "publish" ]; then gh workflow run reels.yml --repo "${{ github.repository }}" -f slot=auto -f mode=publish; echo "chain restarted"; fi
       - name: Telegram test message (only when started by hand)
         if: github.event_name == 'workflow_dispatch'
         env:
