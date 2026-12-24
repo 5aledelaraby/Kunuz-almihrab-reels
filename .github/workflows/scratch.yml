@@ -1,19 +1,14 @@
 name: Scratch queue check
-# Makes a real Reel and a real picture with this branch's code and publishes them twice to a stand-in for Facebook that
-# runs on this machine. No Page token is given to this job.
+# Draws the picture posts and measures them. No secret is given to this job and nothing is posted.
 on:
   push:
     branches: [scratch/queue-check]
 permissions:
   contents: read
 jobs:
-  whole:
+  cards:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        slot: [e1, d1, f1]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,15 +17,7 @@ jobs:
           npm ci
           grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ | xargs -r sudo rm -f
           npx playwright install --with-deps chromium > /dev/null
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
-      - run: node scratch-whole.mjs ${{ matrix.slot }}
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: node scratch-cards.mjs
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: whole-${{ matrix.slot }}
-          path: |
-            out/*/final.mp4
-            out/*/post.png
-            out/*/post.json
-          retention-days: 1
+        with: { name: cards, path: cards, retention-days: 1 }
