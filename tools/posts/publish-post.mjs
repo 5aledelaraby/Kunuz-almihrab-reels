@@ -48,7 +48,7 @@ const QUIZ = ["q1", "q2", "q3", "q4", "q5", "r1", "r2"].includes(slot); // inter
 const kind = QUIZ ? "quiz" : ["p1", "p3", "p5", "i1", "i3"].includes(slot) ? "prophet" : slot === "p4" ? "tafsir" : slot.startsWith("t") || slot.startsWith("w") ? "link" : "surah";
 const bare = (t) => t.replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "");
 
-let card; // {title, hook, body, foot}
+let card; // {title, hook, body, foot}: foot is the surah and ayah, or empty; a source or a credit is never drawn on a picture
 let caption;
 let surahNo;
 if (kind === "quiz") {
@@ -104,7 +104,6 @@ if (kind === "quiz") {
       LG.prophetHook(nm),
       text,
       `${LG.prophetTitle(nm, pb)} · ${where}`,
-      LG.textSrc,
       `${LG.read} https://kunuzalmihrab.com/${LG.code}/quran/${s}`,
       "كنوز المحراب · Kunuz Al-Mihrab · kunuzalmihrab.com",
       intlHashtags(LG, n, LG.pTag),
@@ -179,7 +178,7 @@ if (kind === "quiz") {
   if (!LG) {
     const place = mad ? "مدنية" : "مكية";
     const lines = [place, `عدد آياتها ${AD(c.verses_count)} آية`, `ترتيبها في المصحف ${AD(c.id)}`, `ترتيب نزولها ${AD(c.revelation_order)}`];
-    card = { title: `سورة ${c.name_arabic}`, hook: "تعرف إيه عن السورة دي؟ 🤔", body: lines.join("\n"), foot: "من بيانات مؤسسة القرآن" };
+    card = { title: `سورة ${c.name_arabic}`, hook: "تعرف إيه عن السورة دي؟ 🤔", body: lines.join("\n"), foot: "" };
     caption = [
       `تعرف إيه عن سورة ${c.name_arabic}؟ 🤔`,
       `• ${lines.join("\n• ")}`,
@@ -191,7 +190,7 @@ if (kind === "quiz") {
   } else {
     const nm = LG.dir === "ltr" ? c.name_simple : c.name_arabic;
     const lines = [mad ? LG.medinan : LG.meccan, LG.verses(c.verses_count), LG.mushaf(c.id), LG.rev(c.revelation_order)];
-    card = { title: LG.surahTitle(nm), hook: LG.surahHook, body: lines.join("\n"), foot: LG.src };
+    card = { title: LG.surahTitle(nm), hook: LG.surahHook, body: lines.join("\n"), foot: "" };
     caption = [
       `${LG.surahHook} — ${LG.surahTitle(nm)}`,
       `• ${lines.join("\n• ")}`,
