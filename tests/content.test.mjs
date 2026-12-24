@@ -137,9 +137,14 @@ test("workflow slots, scripts and table agree", () => {
   // k1..k4 (Ramadan Reels) are in the table too, but the workflow only adds them while the Hijri month is Ramadan.
   // z1 and z2 (tree Reels) are scheduled but are not in publish-reel's SLOTS list (that list sets the reciter rotation).
   const scripts = new Set([...reelSlots, ...postSlots, "x1", "x2", "y1", "y2", "y3", "z1", "z2", "k1", "k2", "k3", "k4"]);
-  const scheduled = new Set([...reelSlots, ...postSlots, "z1", "z2", "k1", "k2", "k3", "k4"]);
   assert.deepEqual([...options].sort(), [...scripts].sort(), "dispatch options differ from the scripts' slots");
-  assert.deepEqual([...new Set(table)].sort(), [...scheduled].sort(), "the schedule table differs from the scripts' slots");
+  // The table is deliberately a subset since 2026-12-24: the owner cut the day to thirteen posts, at least ninety
+  // minutes apart, after Meta blocked the Page (code 368). Every scheduled slot must still be one a script knows, and
+  // the count is pinned so a slot cannot be added back without deciding to raise the daily volume.
+  const unknown = [...new Set(table)].filter((s) => !scripts.has(s));
+  assert.deepEqual(unknown, [], "the schedule table names a slot no script handles");
+  const daily = table.filter((s) => !/^k[1-4]$/.test(s)); // k1..k4 are only added while it is Ramadan
+  assert.equal(daily.length, 14, "the schedule table should hold 14 slots (13 a day plus the weekly i1)");
 });
 
 test("the reciter list is not empty and has no duplicates", () => {

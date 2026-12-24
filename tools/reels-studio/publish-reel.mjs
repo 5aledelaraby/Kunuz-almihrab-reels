@@ -399,9 +399,29 @@ const jf = async (url, init, what) => {
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     const e = body?.error;
-    throw new Error(
-      `${what} failed (HTTP ${res.status}${e?.code ? `, code ${e.code}` : ""}): ${e?.message ?? "no message"}`,
+    // Meta puts the useful part in error_subcode / error_user_msg / fbtrace_id; the old line dropped them,
+    // so a rate-limit block (code 368) could only be guessed at. Keep them all on the error.
+    const meta = {
+      http: res.status,
+      code: e?.code ?? null,
+      subcode: e?.error_subcode ?? null,
+      type: e?.type ?? null,
+      userTitle: e?.error_user_title ?? null,
+      userMsg: e?.error_user_msg ?? null,
+      message: e?.message ?? null,
+      fbtraceId: e?.fbtrace_id ?? null,
+    };
+    const parts = [
+      e?.code ? `code ${e.code}` : null,
+      e?.error_subcode ? `subcode ${e.error_subcode}` : null,
+      e?.type ? `type ${e.type}` : null,
+    ].filter(Boolean);
+    const err = new Error(
+      `${what} failed (HTTP ${res.status}${parts.length ? `, ${parts.join(", ")}` : ""}): ${e?.error_user_msg ?? e?.message ?? "no message"}` +
+        (e?.fbtrace_id ? ` [fbtrace ${e.fbtrace_id}]` : ""),
     );
+    err.meta = meta;
+    throw err;
   }
   return body;
 };
@@ -604,8 +624,14 @@ try {
 } catch (e) {
   entry.status = entry.status === "finished" ? "finished-unconfirmed" : "failed";
   entry.error = String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***");
+  if (e.meta) entry.errorMeta = e.meta;
   console.error(entry.error);
 }
+// The log keeps one entry per slot, so the old entry is replaced below. Carry its attempt count forward,
+// otherwise every retry looked like the first one and the workflow's "three failures then leave it" guard
+// could never fire.
+const previous = (state.reels ?? []).find((r) => r.key === key);
+entry.attempts = (previous?.status === "failed" ? Number(previous.attempts ?? 1) : 0) + 1;
 state.reels = trimLog(state.reels.filter((r) => r.key !== key).concat(entry), new Date());
 mkdirSync(path.dirname(stateFile), { recursive: true });
 writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
