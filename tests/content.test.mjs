@@ -147,6 +147,18 @@ test("workflow slots, scripts and table agree", () => {
   assert.equal(daily.length, 14, "the schedule table should hold 14 slots (13 a day plus the weekly i1)");
 });
 
+test("every Story slot is a slot the schedule actually runs", () => {
+  // A Story is made from the same video as its Reel, so a Story slot that is not in the schedule is a Story that
+  // never happens: on 2026-12-24 the list still named d2, f2, s4 and d3 after those slots were cut, which silently
+  // dropped four of the five daily Stories.
+  const wf = readFileSync(path.join(root, ".github/workflows/reels.yml"), "utf8");
+  const table = new Set([...wf.matchAll(/(\w+):\d+:\d+(?=[ "])/g)].map((m) => m[1]));
+  const story = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const STORY_SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
+  const missing = story.filter((s) => !table.has(s));
+  assert.deepEqual(missing, [], "STORY_SLOTS names a slot the schedule never runs");
+  assert.equal(story.length, 5, "five Stories a day is what the owner asked for");
+});
+
 test("the reciter list is not empty and has no duplicates", () => {
   const r = JSON.parse(readFileSync(path.join(root, "config/reciters.json"), "utf8")).enabled;
   assert.ok(r.length >= 1 && new Set(r).size === r.length);
