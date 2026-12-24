@@ -9,7 +9,6 @@ jobs:
   cards:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,4 +17,4 @@ jobs:
           npm ci
           grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ | xargs -r sudo rm -f
           npx playwright install --with-deps chromium > /dev/null
-      - run: node scratch-cards.mjs ${{ matrix.part }}
+      - run: node scratch-look.mjs
