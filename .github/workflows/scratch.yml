@@ -1,26 +1,193 @@
-name: Scratch queue check
-# Draws the picture posts and measures them. No secret is given to this job and nothing is posted.
+name: Scratch, the real workflow
+# The name says what kind of run it is. tools/chain/github.mjs reads the first word: a "dry" run is not part of the chain.
+
+
+# Makes and posts one Reel on the Facebook Page (see README.md).
+#   Scheduled: only when the repository variable REELS_MODE is exactly "publish". Set it to anything else to pause.
+#   Manual (Actions > Reels > Run workflow): choose slot and mode. "dry" renders and checks but posts nothing and
+#   keeps the finished video as an artifact for one day; "publish" posts it publicly.
+# Thirteen posts a day, never closer than 90 minutes apart (see MIN_GAP_MS below): two Quran Reels (am, pm), two selected
+# Quran passages (e1, e2), one dua (d1), one flower Reel (f1), one English Reel (g1), one picture post (p1), the four
+# interactive posts (q1, q2, q4 and their answer r1) and one text post (w1); i1 adds a weekly one. Each slot has a start
+# hour and a ten-hour window. The job wakes up four times an hour; GitHub often skips wake-ups, so each run makes ONE slot
+# whose window is open, that is not in the log yet, and only when the last publish is at least 90 minutes old.
+# Picture posts (p1): Prophet-story passages (Quran text) and surah facts, posted with the same log.
+# Interactive picture posts (q1..q5, r1, r2, tools/posts/quiz.mjs): complete the ayah, which surah, tajweed of the day, how many ayat,
+# a reciter question (every second day) and, in the evening, the answers (r1 for q1/q2/q4, r2 for q3). Everything comes from the Tanzil file and the Quran Foundation API.
+# One more picture post a week in another language (i1), and one text post a day (w1) that points to a section of the site:
+# same kinds, Arabic Quran text, frames and hashtags in the language of the post, no translation of the Quran.
+# Repository secret: FB_PAGE_TOKEN (the Page's access token; never printed). The Page id is read from the token.
+# GitHub emails the owner when a run fails. Quran Foundation files are downloaded during the run and deleted by it;
+# no audio is stored in the repository.
+
 on:
   push:
     branches: [scratch/queue-check]
 permissions:
   contents: read
 jobs:
-  try:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  reel:
+    # The pause switch, and the first thing the workflow checks: a run only starts when the repository variable
+    # REELS_MODE is exactly "publish". Set it to "pause" (Settings > Secrets and variables > Actions > Variables)
+    # and every run stops here, scheduled or started by hand, so nothing is rendered and Meta is never called.
+    # Resume after a block: set it back to publish, start ONE run by hand (Actions > Reels > Run workflow, slot e1,
+    # mode publish), and if that one still fails with code 368 set it to pause again and wait longer.
     strategy:
       fail-fast: false
       matrix:
-        what: ["scratch-look.mjs", "scratch-cards.mjs 0", "scratch-cards.mjs 1", "scratch-cards.mjs 2", "scratch-reel.mjs long", "scratch-reel.mjs d1", "scratch-reel.mjs g1"]
+        what: [works, limited, not-made]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - name: Stand-ins
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          nohup node scratch-standins.mjs ${{ matrix.what }} > /tmp/standins.log 2>&1 &
+          for i in $(seq 1 30); do [ -f /tmp/ready ] && break; sleep 1; done; cat /tmp/standins.log; test -f /tmp/ready
+      - name: Read the posting log, and settle what an earlier run left half done
+        # Without the log nothing is posted: an empty one would make every slot of the day look new.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REELS_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'publish' }}
+          FB_PAGE_TOKEN: stand-in
+          REELS_PAGE_ID: ''
+        run: node tools/publish/settle.mjs state/reels-log.json
+      - name: Decide what this run posts
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_SLOT: ${{ inputs.slot }}
+          IN_MODE: ${{ inputs.mode }}
+          # name:start-hour:index. The chosen hour of a slot is start + (day + index) % 3, see tools/chain/plan.mjs.
+          # Thirteen posts a day (owner decision, 2026-12-24, after Meta blocked the Page with code 368 on 34 posts
+          # in 24 hours): two Quran Reels, the two selected passages, one dua, one flower, one English, one picture
+          # post, the four interactive posts (three questions and their answer) and one text post that points to a
+          # section of the site. The 90-minute gate in plan.mjs is what actually holds the spacing; this table only
+          # decides what is worth posting. i1 is weekly and only adds a fourteenth post once a week.
+          TABLE: "am:3:0 pm:18:4 e1:2:8 e2:6:9 d1:4:5 f1:9:10 g1:12:25 p1:1:12 q1:4:27 q2:7:28 q4:13:30 r1:19:32 w1:4:45 i1:3:17"
+          # Ramadan (Hijri month 9, Umm al-Qura): more Reels (RAMADAN_PASSAGES) timed for the pre-dawn meal and before
+          # iftar (about 15:00-15:30 UTC in Mecca and Cairo in winter). Outside Ramadan these never run.
+          RAMADAN_TABLE: "k1:2:36 k3:12:38"
+        run: node tools/chain/plan.mjs state/reels-log.json
+      - name: Write the decision on the status page
+        if: steps.plan.outputs.mode == 'publish'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+          PLAN_DATE: ${{ steps.plan.outputs.date }}
+          WHY: ${{ steps.plan.outputs.why }}
+          LEFT: ${{ steps.plan.outputs.left }}
+        run: node tools/status/note.mjs plan
+
       - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: |
+        if: steps.plan.outputs.go == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install
+        if: steps.plan.outputs.go == 'true'
+        run: |
           npm ci
           grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ | xargs -r sudo rm -f
-          npx playwright install --with-deps chromium > /dev/null
-          case "${{ matrix.what }}" in *reel*) sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null ;; esac
-      - run: node ${{ matrix.what }}
-        env: { RECENT: "[[23,97],[50,16]]" }
+          npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Book the AI pictures, or say why this Reel uses video clips
+        if: steps.plan.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_AI: 'false'
+          SLOT: ${{ steps.plan.outputs.slots }}
+        run: node tools/shared/ai-quota.mjs book "$SLOT" "out/$SLOT"
+      - name: Make the Reel
+        id: make
+        if: steps.plan.outputs.go == 'true'
+        env:
+          REELS_DATE: ${{ steps.plan.outputs.date }} # the planned day, also when the run crosses midnight UTC
+          PIXABAY_API_KEY: ''
+          CF_ACCOUNT_ID: ''
+          CF_AI_TOKEN: ''
+          SLOT: ${{ steps.plan.outputs.slots }}
+        run: |
+          set -o pipefail
+          case "$SLOT" in
+            p[1-5]|[itqrw][0-9]) maker=tools/posts/publish-post.mjs ;;
+            *) maker=tools/reels-studio/publish-reel.mjs ;;
+          esac
+          if [ "${{ matrix.what }}" = not-made ]; then maker=scratch-broken.mjs; fi
+          node "$maker" "$SLOT" "out/$SLOT" state/reels-log.json 2>&1 | tee state/make.log
+      - name: Write down why the post could not be made
+        if: failure() && steps.make.outcome == 'failure' && steps.plan.outputs.mode == 'publish'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+          PLAN_DATE: ${{ steps.plan.outputs.date }}
+        run: node tools/status/note.mjs not-made state/make.log
+      - name: Write down how many AI pictures were really used
+        if: always() && steps.plan.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+        run: node tools/shared/ai-quota.mjs settle "out/$SLOT"
+      - name: Publish it
+        # The only step that can post. At most once, also when a run is killed or repeated: see tools/publish/once.mjs.
+        if: steps.plan.outputs.go == 'true' && steps.plan.outputs.mode == 'publish'
+        env:
+          REELS_MODE: ${{ steps.plan.outputs.mode }}
+          FB_PAGE_TOKEN: stand-in
+          REELS_PAGE_ID: ''
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+        run: node tools/publish/publish.mjs "out/$SLOT"
+      - name: Keep the dry-run video for one day
+        if: steps.plan.outputs.go == 'true' && steps.plan.outputs.mode == 'dry' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-dry-run
+          path: |
+            out/*/final.mp4
+            out/*/post.png
+            out/*/caption.txt
+          retention-days: 1
+          if-no-files-found: ignore
+      - name: Save one frame of the finished Reel
+        # Proof of what was published, without a Page token: one frame from the middle of the video
+        # that was just built and uploaded, so the footer and the «سورة … · الآية …» line can be
+        # checked on any Reel later. Runs for dry runs too, so the step can be tested without posting.
+        if: steps.plan.outputs.go == 'true' && always()
+        run: |
+          shopt -s nullglob
+          for f in out/*/final.mp4; do
+            s=$(basename "$(dirname "$f")")
+            dur=$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$f" 2>/dev/null || echo 0)
+            mid=$(awk -v d="${dur:-0}" 'BEGIN { printf "%.2f", (d+0)/2 }')
+            ffmpeg -v error -ss "$mid" -i "$f" -frames:v 1 -q:v 2 -y "out/$s/frame-$s.jpg" \
+              && echo "frame from $f at ${mid}s"
+          done
+          ls -l out/*/frame-*.jpg 2>/dev/null || echo "::warning::no finished video to take a frame from"
+      - name: Keep the frame for thirty days
+        if: steps.plan.outputs.go == 'true' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-frame-${{ steps.plan.outputs.date }}-${{ steps.plan.outputs.slots }}
+          path: out/*/frame-*.jpg
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Tell the owner on Telegram which post failed and why
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ steps.plan.outputs.slots }}
+          PLAN_DATE: ${{ steps.plan.outputs.date }}
+          TG_TOKEN: stand-in
+          TG_CHAT: stand-in
+        run: node tools/status/tell.mjs
+      - name: What happened
+        if: always()
+        run: |
+          curl -s http://127.0.0.1:8098/report > /tmp/report.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/report.json")); console.log("POSTS", r.posts.length, "STORIES", r.stories); console.log("TELEGRAM", JSON.stringify(r.telegram)); console.log("CALLS", r.calls.join(" "))'
+          git -C /tmp/remote.git show reels-state:README.md | sed -n 1,24p
+          git -C /tmp/remote.git show reels-state:reels-log.json | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{const j=JSON.parse(s);console.log("ENTRY",JSON.stringify(j.reels.at(-1)));console.log("LASTRUN",JSON.stringify(j.lastRun))})'
