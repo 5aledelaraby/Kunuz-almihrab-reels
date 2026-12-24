@@ -268,7 +268,31 @@ const G = "https://graph.facebook.com/v25.0";
 const jf = async (url, init, what) => {
   const res = await fetch(url, init);
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`${what} failed (HTTP ${res.status}${body?.error?.code ? `, code ${body.error.code}` : ""}): ${body?.error?.message ?? "no message"}`);
+  if (!res.ok) {
+    // Keep every field Meta returns: code alone cannot tell a rate limit from a bad token.
+    const e = body?.error;
+    const meta = {
+      http: res.status,
+      code: e?.code ?? null,
+      subcode: e?.error_subcode ?? null,
+      type: e?.type ?? null,
+      userTitle: e?.error_user_title ?? null,
+      userMsg: e?.error_user_msg ?? null,
+      message: e?.message ?? null,
+      fbtraceId: e?.fbtrace_id ?? null,
+    };
+    const parts = [
+      e?.code ? `code ${e.code}` : null,
+      e?.error_subcode ? `subcode ${e.error_subcode}` : null,
+      e?.type ? `type ${e.type}` : null,
+    ].filter(Boolean);
+    const err = new Error(
+      `${what} failed (HTTP ${res.status}${parts.length ? `, ${parts.join(", ")}` : ""}): ${e?.error_user_msg ?? e?.message ?? "no message"}` +
+        (e?.fbtrace_id ? ` [fbtrace ${e.fbtrace_id}]` : ""),
+    );
+    err.meta = meta;
+    throw err;
+  }
   return body;
 };
 try {
@@ -299,8 +323,12 @@ try {
 } catch (e) {
   entry.status = "failed";
   entry.error = String(e.message).replaceAll(givenToken, "***").replaceAll(token, "***");
+  if (e.meta) entry.errorMeta = e.meta;
   console.error(entry.error);
 }
+// One entry per slot in the log; keep the attempt count so the workflow's three-strike guard works.
+const previous = (state.reels ?? []).find((r) => r.key === key);
+entry.attempts = (previous?.status === "failed" ? Number(previous.attempts ?? 1) : 0) + 1;
 state.reels = trimLog(state.reels.filter((r) => r.key !== key).concat(entry), new Date());
 mkdirSync(path.dirname(stateFile), { recursive: true });
 writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
