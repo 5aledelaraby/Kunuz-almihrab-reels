@@ -11,6 +11,7 @@ import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, FLOWER_PASSAGES, RAMAD
 import { hijriOf, hashtags, hashtagsEn } from "./hijri.mjs";
 import { aiLabel } from "../shared/ai-label.mjs";
 import { isTaken } from "../shared/log.mjs";
+import { PASSAGE_GROUPS, inTurn, placeOf, recentPassages } from "../shared/rotation.mjs";
 import { passageWords, estimatedSeconds, MAX_ESTIMATED_SECONDS } from "./passage-length.mjs";
 import { measurePassageSeconds, REEL_LIMIT_SECONDS } from "./audio-length.mjs";
 
@@ -84,18 +85,10 @@ const EN = RECITER_CONFIG.english;
 const PASSAGES = FIXED[slot] ? [FIXED[slot].passage] : IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : IS_RAMADAN ? RAMADAN_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
 const n = dayNo * SLOTS.length + (SLOTS.indexOf(slot) >= 0 ? SLOTS.indexOf(slot) : 20 + Number(slot.slice(1)) + (IS_RAMADAN ? 5 : 0));
-// Which passage of its list a slot shows. The slots that draw from one list take consecutive places of it, and each day moves on by
-// the number of those slots: every passage of the list comes up, none twice on one day. (With the plain Reel number some slots could only
-// ever reach a third of their list, because 15 slots a day and 18, 24 or 33 passages share a factor of 3.)
-const PASSAGE_GROUPS = [
-  ["am", "s2", "s3", "s4", "pm", "g1", "g2"], // QURAN_PASSAGES
-  ["d1", "d2", "d3"], // DUA_PASSAGES
-  ["e1", "e2"], // SELECTED_PASSAGES
-  ["f1", "f2", "f3", "z1", "z2"], // FLOWER_PASSAGES, flower and tree Reels
-  ["k1", "k2", "k3", "k4"], // RAMADAN_PASSAGES
-];
+// Which passage of its list a slot shows. The slots that draw from one list take consecutive places of it, and each day moves on
+// (tools/shared/rotation.mjs): every slot comes past every passage of its list, and no two slots show the same one on one day.
 const GROUP = PASSAGE_GROUPS.find((g) => g.includes(slot));
-const PN = GROUP ? dayNo * GROUP.length + GROUP.indexOf(slot) : n;
+const PN = GROUP ? placeOf(dayNo, GROUP.indexOf(slot), GROUP.length, PASSAGES.length) : n;
 const dateObj = new Date(date + "T12:00:00Z");
 const hijri = hijriOf(dateObj);
 const NAMES = {
@@ -248,8 +241,9 @@ for (let attempt = 0; attempt < 6 && !result; attempt++) {
   if (IS_EN) reciter = EN.reader;
   if (FIXED[slot]) reciter = FIXED[slot].reciter;
   let pick = null, skipped = 0;
-  for (let k = 0; k < PASSAGES.length; k++) {
-    const cand = PASSAGES[(PN + attempt + k) % PASSAGES.length];
+  // Several lists hold the same well-known passages, and a passage that is too long hands its turn to the next one, so the
+  // turn alone does not keep a passage from coming back within days. What the last week's Reels showed goes to the end.
+  for (const cand of inTurn(PASSAGES, PN + attempt, recentPassages(state.reels, dateObj))) {
     // Measure the recitation rather than estimate it: the same files the renderer will download, timed. Only when a
     // download or probe fails does it fall back to the word estimate, which is deliberately pessimistic.
     const measured = measurePassageSeconds({ surah: cand[0], from: cand[1], to: cand[2], reciter, cacheDir: path.join(out, "audio") });

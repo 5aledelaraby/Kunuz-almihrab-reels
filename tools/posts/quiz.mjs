@@ -5,7 +5,8 @@
 //   q3 find the tajweed rule in the ayah (question)       q4 how many ayat does a surah have (three choices)
 //   q5 which reciter do you listen to (a question, no vote)  r1 the answers to q1, q2 and q4
 //   r2 the answer to q3: the letters of the rule coloured, with the rule's name
-// A question and its answer are the same function of the day, so r1 and r2 always match the questions of their day.
+// A question and its answer are the same function of the day, so r1 and r2 always match the questions of their day. r1 only
+// answers the questions that really went out that day.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { QURAN_PASSAGES, DUA_PASSAGES, SELECTED_PASSAGES, TAFSIR_AYAT, PROPHETS } from "../shared/content.mjs";
@@ -55,11 +56,17 @@ export function loadData(repo) {
     .map((k) => byKey.get(k))
     .filter((x) => x && x.a > 1 && realWords(x.text).length >= 5 && realWords(x.text).length <= 14)
     .sort((p, q) => p.s - q.s || p.a - q.a);
+  // "Which surah is this ayah from?" has one answer only when no other surah has the same words (20:24 and 79:17 do)
+  const words = (t) => [...t].filter(isLetter).join("");
+  const homes = new Map();
+  for (const x of tanzil) homes.set(words(x.text), (homes.get(words(x.text)) ?? new Set()).add(x.s));
+  const onlyHere = (x) => homes.get(words(x.text)).size === 1;
   const name = (s) => surahs.find((x) => x.number === s)?.nameArabic;
   const named = surahs.map((x) => x.number).sort((a, b) => a - b); // only surahs whose Arabic name is in data/surah-names.json are used
   // any ayah of a named surah with 4 to 12 words can carry the tajweed question
   const tajweedPool = tanzil.filter((x) => named.includes(x.s) && realWords(x.text).length >= 4 && realWords(x.text).length <= 12);
-  return { tanzil, byKey, surahs, count, pool: pool.filter((x) => named.includes(x.s)), name, realWords, named, tajweedPool };
+  const usable = pool.filter((x) => named.includes(x.s));
+  return { tanzil, byKey, surahs, count, pool: usable, surahPool: usable.filter(onlyHere), name, realWords, named, tajweedPool };
 }
 
 const pick = (arr, k) => arr[((k % arr.length) + arr.length) % arr.length];
@@ -75,7 +82,7 @@ function completeAyah(D, dayNo) {
 }
 
 function whichSurah(D, dayNo) {
-  const x = pick(D.pool, dayNo * 11 + 5);
+  const x = pick(D.surahPool, dayNo * 11 + 5);
   const others = [];
   for (let k = 1; others.length < 2; k++) {
     const s = pick(D.named, D.named.indexOf(x.s) + k * 17 + dayNo * 3);
@@ -173,8 +180,9 @@ async function tajweedFor(D, dayNo) {
 
 const QF = "بيانات القرآن مقدّمة من Quran Foundation";
 
-// returns { card, caption, surahNo, tajweedHtml? }; `tag` is the hashtag line, `reciters` the Arabic names of the enabled reciters
-export async function buildQuiz(slot, { repo, dayNo, tag, reciters }) {
+// returns { card, caption, surahNo, tajweedHtml? }; `tag` is the hashtag line, `reciters` the Arabic names of the enabled reciters,
+// `asked` the questions that were posted today (for r1; with none, as in a try-out by hand, all three are answered)
+export async function buildQuiz(slot, { repo, dayNo, tag, reciters, asked = [] }) {
   const D = loadData(repo);
   const site = (s) => `https://kunuzalmihrab.com/ar/quran/${s}`;
   const foot = "كنوز المحراب · kunuzalmihrab.com";
@@ -226,12 +234,13 @@ export async function buildQuiz(slot, { repo, dayNo, tag, reciters }) {
     const c = completeAyah(D, dayNo);
     const w = whichSurah(D, dayNo);
     const nu = numbers(D, dayNo);
-    const lines = [
-      `١) أكمل الآية: ${c.hidden}`,
-      `   (سورة ${D.name(c.x.s)} · الآية ${AD(c.x.a)})`,
-      `٢) الآية من سورة ${D.name(w.x.s)} (${LET[w.answerIndex]})`,
-      `٣) عدد آيات سورة ${D.name(nu.s)}: ${AD(nu.c)} ${nu.c >= 3 && nu.c <= 10 ? "آيات" : "آية"} (${LET[nu.answerIndex]})`,
-    ].join("\n");
+    const answers = {
+      q1: `أكمل الآية: ${c.hidden}\n   (سورة ${D.name(c.x.s)} · الآية ${AD(c.x.a)})`,
+      q2: `الآية من سورة ${D.name(w.x.s)} (${LET[w.answerIndex]})`,
+      q4: `عدد آيات سورة ${D.name(nu.s)}: ${AD(nu.c)} ${nu.c >= 3 && nu.c <= 10 ? "آيات" : "آية"} (${LET[nu.answerIndex]})`,
+    };
+    const these = Object.keys(answers).filter((q) => asked.includes(q));
+    const lines = (these.length ? these : Object.keys(answers)).map((q, i) => `${AD(i + 1)}) ${answers[q]}`).join("\n");
     return {
       surahNo: c.x.s,
       card: { title: "إجابات أسئلة اليوم ✅", hook: "كام إجابة جاوبت صح؟", body: lines, foot: "", px: 50 },

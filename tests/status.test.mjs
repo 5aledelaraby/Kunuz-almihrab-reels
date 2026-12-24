@@ -99,14 +99,18 @@ function remoteWith(reels) {
   return { dir, remote, page: () => git(remote, "show", "reels-state:README.md"), log: () => JSON.parse(git(remote, "show", "reels-state:reels-log.json")), end: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test("the page is saved in the same commit as the log, and an entry nobody can draw does not stop the log", async () => {
+test("the page is saved in the same commit as the log, and an entry nobody can draw does not stop the log", async (t) => {
   const today = new Date().toISOString();
   const r = remoteWith([]);
   const store = stateStore({ remote: r.remote });
   await store.update((s) => { s.reels.push({ key: `${today.slice(0, 10)}:am`, at: today, status: "published", videoId: "42" }); });
   assert.match(r.page(), /facebook\.com\/reel\/42/);
   await store.update((s) => { s.reels.push({ key: `${today.slice(0, 10)}:e1`, at: "not a time", status: "published" }); });
-  assert.equal(r.log().reels.length, 2, "the log is what matters");
+  assert.match(r.page(), /\| ؟ \| ريل آيات مختارة · e1 \| ✅ نزل/, "a time nobody can read costs one cell, not the page");
+  const said = t.mock.method(console, "log", () => {});
+  await store.update((s) => { s.reels.push(null); });
+  assert.match(said.mock.calls[0].arguments[0], /the status page could not be written/);
+  assert.equal(r.log().reels.length, 3, "the log is what matters");
   store.close();
   r.end();
 });

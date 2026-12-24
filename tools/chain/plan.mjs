@@ -14,6 +14,8 @@ export const MIN_GAP_MS = 90 * 60 * 1000;
 export const WINDOW_HOURS = 10;
 export const MAX_ATTEMPTS = 3; // a slot that failed three times today is left alone until tomorrow
 const WEEKLY = ["i1", "i2", "i3", "t3", "t4"];
+/** The answer posts, and the questions they answer. */
+export const ANSWERS = { r1: ["q1", "q2", "q4"], r2: ["q3"] };
 
 export const keyOf = (date, slot) => (/^(p[1-5]|[itqrw][0-9])$/.test(slot) ? `post:${date}:${slot}` : `${date}:${slot}`);
 
@@ -36,6 +38,13 @@ function openToday(entries, now) {
   for (const e of entries) if (e.status === "failed") fails[e.key] = (fails[e.key] ?? 0) + Number(e.attempts ?? 1);
   const date = now.toISOString().slice(0, 10);
   return (name) => !done.has(keyOf(date, name)) && (fails[keyOf(date, name)] ?? 0) < MAX_ATTEMPTS;
+}
+
+/** The questions that went out on the day of `now`: the answer post answers these and no others. */
+export function askedToday(entries, now) {
+  const date = now.toISOString().slice(0, 10);
+  const done = new Set(entries.filter(isTaken).map((e) => e.key));
+  return Object.values(ANSWERS).flat().filter((q) => done.has(keyOf(date, q)));
 }
 
 /** What is still to come today, for the status page. */
@@ -63,7 +72,12 @@ export function dueSlots({ table, entries, now }) {
 
   const open = openToday(log, now);
   const hour = now.getUTCHours();
-  const due = slotsOfDay(table, now).filter((s) => hour >= s.chosen && hour <= s.chosen + WINDOW_HOURS && open(s.name)).map((s) => s.name);
+  const slots = slotsOfDay(table, now);
+  const stillToCome = slots.filter((s) => hour <= s.chosen + WINDOW_HOURS && open(s.name)).map((s) => s.name);
+  const asked = askedToday(log, now);
+  // The answers come after their questions, and only when at least one of them was asked today.
+  const inOrder = (name) => !ANSWERS[name] || (ANSWERS[name].some((q) => asked.includes(q)) && !ANSWERS[name].some((q) => stillToCome.includes(q)));
+  const due = slots.filter((s) => hour >= s.chosen && stillToCome.includes(s.name) && inOrder(s.name)).map((s) => s.name);
   return { due, why: due.length ? `due: ${due.join(" ")}` : "no slot is due at this hour", limited: null };
 }
 

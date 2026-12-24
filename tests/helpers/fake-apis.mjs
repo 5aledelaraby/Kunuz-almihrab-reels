@@ -25,7 +25,7 @@ globalThis.fetch = async (address) => {
   return new Response(JSON.stringify(body), { status: 200 });
 };
 
-const page = { goto: async () => {}, evaluate: async () => {}, screenshot: async ({ path: file }) => writeFileSync(file, "picture") };
+const page = { goto: async () => {}, evaluate: async () => [], screenshot: async ({ path: file }) => writeFileSync(file, "picture") };
 const playwright = { chromium: { launch: async () => ({ newPage: async () => page, close: async () => {} }) } };
 const load = Module._load;
 Module._load = function (name, ...rest) {
