@@ -10,6 +10,6 @@
     "playwright": "1.63.0"
   },
   "scripts": {
-    "test": "node --test tests/content.test.mjs"
+    "test": "node --test tests/*.test.mjs"
   }
 }

@@ -22,7 +22,7 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 
 Five of the Reels (`am d2 f2 s4 d3`) are also published as Page video Stories. Every post carries the Hijri date, the fixed hashtags `#كنوز_المحراب` (and `#KunuzAlMihrab` in other languages) and a rotating set of others (`tools/reels-studio/hijri.mjs`, `tools/posts/langs.mjs`).
 
-Each slot has a 3-hour window; the hour inside it changes daily. One hourly job (`.github/workflows/reels.yml`) runs the slots whose hour it is. A slot already posted that day is skipped (log on the orphan branch `reels-state`).
+Each slot has a 3-hour window; the hour inside it changes daily. Every run of `.github/workflows/reels.yml` makes at most one due slot (`tools/chain/plan.mjs`). A slot already posted that day is skipped (log on the orphan branch `reels-state`). The table of slots in `reels.yml` is what really runs each day (thirteen posts since 2026-12-24); the list above describes every slot the scripts know.
 
 ## How a Reel looks (2026-12-21)
 
@@ -40,7 +40,7 @@ Each slot has a 3-hour window; the hour inside it changes daily. One hourly job 
 - **Remove a reciter** (for example after a copyright claim): delete its id from `config/reciters.json`.
 - **Reciters in use (2026-12-20): EveryAyah only, 32 reciters.** Earlier Reels with Quran Foundation reciters 7, 3 and 161 had a ~0.8 s dropout on the owner's phone, but the files are clean and the diagnostic Reels x1 (Quran Foundation reciters) and x2 (EveryAyah reciters) both played without a dropout, so the cause is still unknown. On the owner's decision every Reel and Story uses the reciters in `config/reciters.json`, and Mishary Alafasy has weight 15 so he is about a third of the rotation. Left out on purpose: Abdul Basit (Facebook copyright claim), Mujawwad styles (too slow for 90 s), Husary Muallim, Warsh (different reading, text would not match), translations and recordings under 64 kbps. If a dropout comes back, note the slot and reciter from the run log and remove that reciter.
 - **Add or change content:** edit `tools/shared/content.mjs` (lists of passages and Prophet stories). `npm test` checks that every ayah exists in the Tanzil file and that every Prophet has a name in every language.
-- Checks: `npm test` runs on every push (`check.yml`). `health.yml` runs daily and fails (GitHub emails the owner) if the token stops working, nothing was published in 26 hours, or most attempts failed.
+- Checks: `npm test` runs on every push (`check.yml`). `health.yml` runs daily and fails (GitHub emails the owner) if the token stops working, nothing was published in 26 hours, or most attempts failed. `watchdog.yml` keeps the posting chain alive (see below).
 
 ## Rules this project keeps
 
@@ -95,7 +95,7 @@ Everything is computed from the day number, so a question and its answer always 
 - Tajweed (`q3`, `r2`): the Quran Foundation endpoint `verses/uthmani_tajweed` is read during the run (not stored) and only tells which letters carry which rule. The Tanzil text and the markup are compared character by character and the ayah is skipped when they differ, so the drawn text is never the markup's text. The rule names (`TAJWEED_RULES` in `quiz.mjs`) are names only: no definition or explanation is written. The caption carries the Quran Foundation credit line. **The rule names and the choice of the QF classes should be reviewed by a scholar before relying on them.**
 - `q5` uses the Arabic reciter names of `config/reciters.json`.
 - Nothing is read from the comments, and the posts never tell people to comment, vote, tag or share: Meta demotes such "engagement bait" (and, when it is repeated, the whole Page). The posts only ask a question; the evening post gives the answers.
-- Change the schedule in the table in `.github/workflows/reels.yml` (`q1:4:27` = name, first hour UTC, index). Remove a slot from the table to stop it.
+- Change the schedule in `TABLE` in `.github/workflows/reels.yml` (`q1:4:27` = name, first hour UTC, index). Remove a slot from the table to stop it.
 
 ## Which passage a slot shows
 
@@ -103,7 +103,7 @@ The slots that draw from one list take consecutive places of it and each day mov
 
 ## Ramadan table (2026-12-20)
 
-The workflow asks Node for the Hijri month (Umm al-Qura, Riyadh time). When it is 9 (Ramadan 1448 starts about 8-9 February 2027) four more slots join the table: `k1:2` (pre-dawn meal), `k2:8` (morning), `k3:12` (before iftar, about 15:00-15:30 UTC in Mecca and Cairo in winter) and `k4:16` (after iftar), each with the usual 3-hour window. The rest of the schedule is unchanged. The captions say «رمضان كريم 🌙» and the hashtags already add #Ramadan in that month.
+`tools/chain/plan.mjs` asks Node for the Hijri month (Umm al-Qura, Riyadh time). When it is 9 (Ramadan 1448 starts about 8-9 February 2027) four more slots join the table: `k1:2` (pre-dawn meal), `k2:8` (morning), `k3:12` (before iftar, about 15:00-15:30 UTC in Mecca and Cairo in winter) and `k4:16` (after iftar), each with the usual 3-hour window. The rest of the schedule is unchanged. The captions say «رمضان كريم 🌙» and the hashtags already add #Ramadan in that month.
 
 ## More passages (2026-12-20)
 
@@ -113,13 +113,25 @@ The workflow asks Node for the Hijri month (Umm al-Qura, Riyadh time). When it i
 
 Five a day (about 04:00, 08:00, 11:00, 15:00 and 19:00 UTC, each with the usual 3-hour window), Arabic only. Each is a text post with a link to one section of kunuzalmihrab.com taken from `data/site-sections.json` (name of the section and the site's own tagline), in one of four wordings. The five of a day are consecutive sections, so none repeats on one day and every section comes in turn. To add a section, add it to that file with its labels in every language.
 
-## Why the schedule makes up missed slots
+## The chain, and what keeps it alive (2026-12-25)
 
-GitHub runs scheduled workflows much less often than the cron line asks (on 19-20 Dec 2026 only three scheduled runs happened in about seven hours). So each run no longer waits for an exact hour: it makes one slot whose chosen hour has passed (within ten hours) and that are not yet in the log. The log still prevents any slot from being posted twice in one UTC day.
+GitHub's clock fires only every few hours on this repository, so the runs start each other. A slot whose hour has passed (within ten hours) and that is not in the log is due; each run makes one.
 
-Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` makes one missed slot.
+1. **Every publishing run starts the next one**, in a job of its own (`next`, `tools/chain/handoff.mjs`), 8-14 minutes after a good run and about 40 minutes after a failed one. It does not matter what started the run: the chain, the clock, or you by hand with any slot. The last run in the queue starts the next one, so there is always exactly one chain.
+2. **Publishing runs stand in one queue** and nobody is thrown out of it (`queue: max`). **Dry runs are outside the queue**: they run beside the chain and cannot hold it up. Until 2026-12-24 a dry run waiting behind the chain ended it (23 December, 09:54 to 10:45 UTC).
+3. **The watchdog** (`watchdog.yml`, `tools/chain/watchdog.mjs`) looks after every run that ends, and on GitHub's clock. It starts the chain again only when it has really stopped, cancels a run that is stuck, and sends one Telegram message about it.
 
-Self-chaining: because GitHub's schedule is unreliable, the last step of a run waits 8-14 minutes and starts the workflow again (slot auto, publish) when no other run is waiting or running, so there is one chain. The cron lines restart it if it stops. Setting REELS_MODE to anything but publish stops it. Actions permission `actions: write` is used for this.
+What the watchdog tells apart:
+
+| It sees | It is | It does |
+|---|---|---|
+| `REELS_MODE` is not `publish`, or the workflow is switched off | paused on purpose | nothing |
+| the last posts were refused with code 368 or a throttling code | limited by Facebook | nothing; the chain stays quiet by itself (below) |
+| no run is alive and none is waiting | stalled | starts it again |
+
+**Quiet time after a Facebook limit** (`tools/chain/limits.mjs`): after code 368 nothing is tried for 6 hours, after a second refusal in a row 12, then 24. For the throttling codes (4, 17, 32, 341, 613, 80001) it is 1, 2, 4 and 8 hours. One post that goes through ends it. A slot chosen by hand is not held back, so one test run by hand is always possible.
+
+Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` makes one missed slot. `tests/chain.test.mjs` plays days of the chain on a model of GitHub's queue, with runs by hand at random moments and with GitHub failing.
 
 Telegram alerts: when a run fails, a step sends a short message (only the link of the failed run) through a Telegram bot. It needs two repository secrets, TELEGRAM_BOT_TOKEN (from @BotFather) and TELEGRAM_CHAT_ID (the owner's chat id). Without them the step does nothing.
 

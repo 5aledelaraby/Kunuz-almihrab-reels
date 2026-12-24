@@ -1,0 +1,36 @@
+name: Watchdog
+
+# Makes sure the posting chain is alive (tools/chain/watchdog.mjs). It tells three things apart: paused on purpose
+# (REELS_MODE, or the workflow switched off), limited by Facebook (code 368: the chain waits quietly), and really
+# stopped. Only the last one is started again. It posts nothing and never calls Facebook.
+#
+# It wakes up when a Reels run ends, however it ended, so a chain that breaks is seen within minutes. The clock is the
+# second way in, for the case where no run ends at all; GitHub fires it only every few hours on this repository.
+on:
+  workflow_run:
+    workflows: [Reels]
+    types: [completed]
+  schedule:
+    - cron: "13,43 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: reels-watchdog
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/chain/watchdog.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REELS_MODE: ${{ vars.REELS_MODE }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}

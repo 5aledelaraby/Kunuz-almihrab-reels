@@ -1,4 +1,6 @@
 name: Reels
+# The name says what kind of run it is. tools/chain/github.mjs reads the first word: a "dry" run is not part of the chain.
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'dry' && 'dry' || 'chain' }} · ${{ inputs.slot || 'auto' }} · ${{ inputs.by || github.event_name }}
 
 # Makes and posts one Reel on the Facebook Page (see README.md).
 #   Scheduled: only when the repository variable REELS_MODE is exactly "publish". Set it to anything else to pause.
@@ -24,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "which of the five daily slots (changes which passage, reciter and template come up)"
+        description: "auto = the next slot that is due; or one slot by name"
         type: choice
         options: [auto, am, s2, s3, s4, pm, d1, d2, d3, e1, e2, f1, f2, f3, g1, g2, x1, x2, y1, y2, y3, z1, z2, p1, p2, p3, p4, p5, i1, i2, i3, t1, t2, t3, t4, q1, q2, q3, q4, q5, r1, r2, w1, w2, w3, w4, w5, k1, k2, k3, k4]
         default: auto
@@ -33,14 +35,22 @@ on:
         type: choice
         options: [dry, publish]
         default: publish
+      by:
+        description: "leave empty (the chain and the watchdog sign here)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
   actions: write
 
+# Everything that can publish stands in ONE queue, one run at a time. `queue: max` keeps every waiting run: without it
+# GitHub keeps a single waiting run and cancels the others, so a run started by hand could push the chain out of the queue.
+# A dry run posts nothing, so it does not stand in the queue at all: it runs beside the chain and cannot hold it up.
 concurrency:
-  group: reels
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'dry' && format('reels-dry-{0}', github.run_id) || 'reels' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   reel:
@@ -53,88 +63,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - name: Decide whether this run is today's chosen time
+      - uses: actions/checkout@v4
+      - name: Load the log of posted Reels
+        # Never go on without the log: an empty one would make every slot of the day look new.
+        run: |
+          mkdir -p state
+          for i in 1 2 3; do
+            if git fetch --depth=1 origin reels-state && git show FETCH_HEAD:reels-log.json > state/reels-log.json; then exit 0; fi
+            sleep $((i * 10))
+          done
+          echo "::error::the posting log (branch reels-state) could not be read, so nothing is posted"; exit 1
+      - name: Decide what this run posts
         id: plan
         env:
           EVENT: ${{ github.event_name }}
-          SCHEDULE: ${{ github.event.schedule }}
           IN_SLOT: ${{ inputs.slot }}
           IN_MODE: ${{ inputs.mode }}
-          VAR_MODE: ${{ vars.REELS_MODE }}
-        run: |
-          day=$(( $(date -u +%s) / 86400 ))
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$IN_SLOT" != "auto" ]; then
-            echo "go=true" >> "$GITHUB_OUTPUT"; echo "slots=$IN_SLOT" >> "$GITHUB_OUTPUT"; echo "mode=$IN_MODE" >> "$GITHUB_OUTPUT"; echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          hour=$(date -u +%-H)
-          # name start-hour window index; the chosen hour of a slot is start + (day + index) % 3
+          # name:start-hour:index. The chosen hour of a slot is start + (day + index) % 3, see tools/chain/plan.mjs.
           # Thirteen posts a day (owner decision, 2026-12-24, after Meta blocked the Page with code 368 on 34 posts
           # in 24 hours): two Quran Reels, the two selected passages, one dua, one flower, one English, one picture
           # post, the four interactive posts (three questions and their answer) and one text post that points to a
-          # section of the site. The 90-minute gate below is what actually holds the spacing; this table only decides
-          # what is worth posting. i1 is weekly and only adds a fourteenth post once a week.
-          table="am:3:0 pm:18:4 e1:2:8 e2:6:9 d1:4:5 f1:9:10 g1:12:25 p1:1:12 q1:4:27 q2:7:28 q4:13:30 r1:19:32 w1:4:45 i1:3:17"
-          # Ramadan (Hijri month 9, Umm al-Qura): four more Reels (RAMADAN_PASSAGES) timed for the pre-dawn meal, the morning, before iftar and after iftar
-          # (iftar is about 15:00-15:30 UTC in Mecca and Cairo in winter). Outside Ramadan these four never run.
-          month=$(node -e 'const p=new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn",{month:"numeric",timeZone:"Asia/Riyadh"}).formatToParts(new Date());console.log(p.find((x)=>x.type==="month").value)' 2>/dev/null || echo 0)
-          if [ "$month" = "9" ]; then table="$table k1:2:36 k3:12:38"; fi
-          # GitHub runs scheduled jobs far less often than the cron line asks (a few times a day on a quiet repository),
-          # so this does not wait for the exact hour: every slot whose chosen hour has already passed today (within the last
-          # ten hours) and is not yet in the log is due. Only ONE of them (picked at random, so one that keeps failing
-          # cannot block the others) is made per run, so posts never come in a burst; a slot already posted is skipped for good by the log.
-          rm -rf /tmp/rs0; git clone -q --depth=1 --branch reels-state --single-branch "https://github.com/${{ github.repository }}.git" /tmp/rs0 2>/dev/null && cp /tmp/rs0/reels-log.json /tmp/log.json || echo '{"reels":[]}' > /tmp/log.json
-          slots=$(TABLE="$table" HOUR="$hour" DAY="$day" node -e '
-            const fs=require("fs");
-            let log=[]; try { log=JSON.parse(fs.readFileSync("/tmp/log.json","utf8")).reels||[]; } catch {}
-            // Never post closer than 90 minutes to the previous attempt: Meta answers with code 368 ("we limit how
-            // often you can post") long before the daily total looks high. The gate is checked here, before a slot is
-            // chosen, so a short gap simply means this run does nothing.
-            const MIN_GAP_MS = 90 * 60 * 1000;
-            const lastAt = log
-              .filter((e) => ["published", "finished-unconfirmed", "failed"].includes(e.status))
-              .map((e) => Date.parse(e.at))
-              .filter((n) => Number.isFinite(n))
-              .sort((a, b) => b - a)[0];
-            if (lastAt && Date.now() - lastAt < MIN_GAP_MS) { console.log(""); process.exit(0); }
-            // done = published or finished on Facebook; a slot that failed three times today is left alone until tomorrow
-            const keys=new Set(log.filter((e)=>e.status==="published"||e.status==="finished-unconfirmed").map((e)=>e.key));
-            // The log keeps one entry per slot, so count the attempts each entry carries (publish-reel.mjs keeps the
-            // count across retries); a plain entry count always read 1 and the guard never fired.
-            const fails={}; for (const e of log) if (e.status==="failed") fails[e.key]=(fails[e.key]||0)+Number(e.attempts??1);
-            const date=new Date().toISOString().slice(0,10);
-            const hour=Number(process.env.HOUR), day=Number(process.env.DAY);
-            const due=[];
-            for (const row of process.env.TABLE.split(" ")) {
-              const [name,start,idx]=row.split(":"); const i=Number(idx);
-              if (["i1","i2","i3","t3","t4"].includes(name) && (day+i)%7!==0) continue;
-              if (name==="q5" && (day+i)%2!==0) continue;
-              const chosen=Number(start)+(day+i)%3;
-              if (hour<chosen || hour>chosen+10) continue;
-              const key=/^(p[1-5]|[itqrw][0-9])$/.test(name)?`post:${date}:${name}`:`${date}:${name}`;
-              if (keys.has(key) || (fails[key]||0)>=3) continue;
-              due.push(name);
-            }
-            due.sort(()=>Math.random()-0.5);
-            console.log(due.slice(0,1).join(" "));
-          ')
-          if [ -n "$slots" ]; then go=true; else go=false; fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "slots=$slots" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT" = "workflow_dispatch" ]; then echo "mode=$IN_MODE" >> "$GITHUB_OUTPUT"; else echo "mode=publish" >> "$GITHUB_OUTPUT"; fi
-          echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-          echo "hour $hour: slots [$slots] go=$go"
+          # section of the site. The 90-minute gate in plan.mjs is what actually holds the spacing; this table only
+          # decides what is worth posting. i1 is weekly and only adds a fourteenth post once a week.
+          TABLE: "am:3:0 pm:18:4 e1:2:8 e2:6:9 d1:4:5 f1:9:10 g1:12:25 p1:1:12 q1:4:27 q2:7:28 q4:13:30 r1:19:32 w1:4:45 i1:3:17"
+          # Ramadan (Hijri month 9, Umm al-Qura): more Reels (RAMADAN_PASSAGES) timed for the pre-dawn meal and before
+          # iftar (about 15:00-15:30 UTC in Mecca and Cairo in winter). Outside Ramadan these never run.
+          RAMADAN_TABLE: "k1:2:36 k3:12:38"
+        run: node tools/chain/plan.mjs state/reels-log.json
 
-      - uses: actions/checkout@v4
-        if: steps.plan.outputs.go == 'true'
-      - name: Load the log of posted Reels
-        if: steps.plan.outputs.go == 'true'
-        run: |
-          mkdir -p state
-          if git ls-remote --exit-code --heads origin reels-state >/dev/null 2>&1; then
-            git fetch --depth=1 origin reels-state
-            git show FETCH_HEAD:reels-log.json > state/reels-log.json || echo '{"reels":[]}' > state/reels-log.json
-          else
-            echo '{"reels":[]}' > state/reels-log.json
-          fi
       - uses: actions/setup-node@v4
         if: steps.plan.outputs.go == 'true'
         with:
@@ -151,6 +107,7 @@ jobs:
         if: steps.plan.outputs.go == 'true'
         env:
           REELS_MODE: ${{ steps.plan.outputs.mode }}
+          REELS_DATE: ${{ steps.plan.outputs.date }} # the planned day, also when the run crosses midnight UTC
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
@@ -216,22 +173,25 @@ jobs:
           # only when both repository secrets exist; the message holds no secret, only the link of the failed run
           if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "no Telegram secrets; skipping"; exit 0; fi
           curl -sS --max-time 20 "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=⚠️ كنوز المحراب: فشل تشغيل ${{ github.workflow }} (${{ github.event_name }}). التفاصيل: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -o /dev/null || echo "telegram not reachable"
-      # GitHub's own clock fires very rarely, so each run starts the next one itself: it waits 8-14 minutes and then starts
-      # this workflow again (slot auto), if no other run of it is waiting or running (so there is never more than one chain;
-      # the cron line above only restarts the chain if it ever stops). A paused repository (REELS_MODE not publish) stops it.
-      - name: Start the next run
-        if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.slot == 'auto' && inputs.mode == 'publish')) && vars.REELS_MODE == 'publish'
+
+  # The chain. GitHub's own clock fires only every few hours here, so every publishing run starts the next one, whatever
+  # started it itself (the chain, the clock, or a run by hand with any slot). It is a job of its own, on its own machine:
+  # it still runs when the job above failed, was cut off by its time limit or lost its machine. See tools/chain/handoff.mjs.
+  # What it cannot do for itself (being killed) is the watchdog's part, watchdog.yml.
+  next:
+    name: Start the next run
+    needs: reel
+    if: always() && vars.REELS_MODE == 'publish' && needs.reel.result != 'skipped' && !(github.event_name == 'workflow_dispatch' && inputs.mode == 'dry')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait, then start the next run
         env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          others=$(gh run list --workflow reels.yml --repo "${{ github.repository }}" --limit 30 --json databaseId,status --jq "[.[] | select(.databaseId != ($RUN_ID|tonumber)) | select(.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\")] | length")
-          echo "other runs waiting or running: $others"
-          if [ "$others" != "0" ]; then exit 0; fi
-          # after a failed run wait about 40 minutes, so a broken token or outage does not send an email every ten minutes
-          if [ "${{ job.status }}" = "success" ]; then sleep $(( 480 + RANDOM % 360 )); else sleep $(( 2200 + RANDOM % 600 )); fi
-          # look again after the wait: a run started by hand meanwhile must not be replaced by this one
-          others=$(gh run list --workflow reels.yml --repo "${{ github.repository }}" --limit 30 --json databaseId,status --jq "[.[] | select(.databaseId != ($RUN_ID|tonumber)) | select(.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\")] | length")
-          echo "other runs after the wait: $others"
-          if [ "$others" != "0" ]; then exit 0; fi
-          gh workflow run reels.yml --repo "${{ github.repository }}" -f slot=auto -f mode=publish
+          RESULT: ${{ needs.reel.result }}
+        run: node tools/chain/handoff.mjs
+      - name: Last resort, when the step above failed
+        if: failure()
+        run: gh workflow run reels.yml --repo "${{ github.repository }}" -f slot=auto -f mode=publish -f by=chain
