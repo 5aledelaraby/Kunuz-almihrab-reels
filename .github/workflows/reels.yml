@@ -6,16 +6,11 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'dry' &
 #   Scheduled: only when the repository variable REELS_MODE is exactly "publish". Set it to anything else to pause.
 #   Manual (Actions > Reels > Run workflow): choose slot and mode. "dry" renders and checks but posts nothing and
 #   keeps the finished video as an artifact for one day; "publish" posts it publicly.
-# Thirteen posts a day, never closer than 90 minutes apart (see MIN_GAP_MS below): two Quran Reels (am, pm), two selected
-# Quran passages (e1, e2), one dua (d1), one flower Reel (f1), one English Reel (g1), one picture post (p1), the four
-# interactive posts (q1, q2, q4 and their answer r1) and one text post (w1); i1 adds a weekly one. Each slot has a start
-# hour and a ten-hour window. The job wakes up four times an hour; GitHub often skips wake-ups, so each run makes ONE slot
-# whose window is open, that is not in the log yet, and only when the last publish is at least 90 minutes old.
-# Picture posts (p1): Prophet-story passages (Quran text) and surah facts, posted with the same log.
-# Interactive picture posts (q1..q5, r1, r2, tools/posts/quiz.mjs): complete the ayah, which surah, tajweed of the day, how many ayat,
-# a reciter question (every second day) and, in the evening, the answers (r1 for q1/q2/q4, r2 for q3). Everything comes from the Tanzil file and the Quran Foundation API.
-# One more picture post a week in another language (i1), and one text post a day (w1) that points to a section of the site:
-# same kinds, Arabic Quran text, frames and hashtags in the language of the post, no translation of the Quran.
+# Seven Reels a day, never closer than 90 minutes apart (see MIN_GAP_MS in tools/chain/plan.mjs): two Quran Reels (am, pm),
+# two selected Quran passages (e1, e2), one dua (d1), one passage from the flower list (f1) and one English Reel (g1). Each
+# slot has a start hour and a ten-hour window. Each run makes ONE slot whose window is open and that is not in the log yet.
+# The picture posts (p1..p5, i1..i3), the questions and their answers (q1..q5, r1, r2) and the text posts (t1..t4, w1..w5)
+# are not in the schedule since 2026-12-25. They can be started by hand, or put back by adding their row to TABLE below.
 # Repository secret: FB_PAGE_TOKEN (the Page's access token; never printed). The Page id is read from the token.
 # GitHub emails the owner when a run fails. Quran Foundation files are downloaded during the run and deleted by it;
 # no audio is stored in the repository.
@@ -85,12 +80,11 @@ jobs:
           IN_SLOT: ${{ inputs.slot }}
           IN_MODE: ${{ inputs.mode }}
           # name:start-hour:index. The chosen hour of a slot is start + (day + index) % 3, see tools/chain/plan.mjs.
-          # Thirteen posts a day (owner decision, 2026-12-24, after Meta blocked the Page with code 368 on 34 posts
-          # in 24 hours): two Quran Reels, the two selected passages, one dua, one flower, one English, one picture
-          # post, the four interactive posts (three questions and their answer) and one text post that points to a
-          # section of the site. The 90-minute gate in plan.mjs is what actually holds the spacing; this table only
-          # decides what is worth posting. i1 is weekly and only adds a fourteenth post once a week.
-          TABLE: "am:3:0 pm:18:4 e1:2:8 e2:6:9 d1:4:5 f1:9:10 g1:12:25 p1:1:12 q1:4:27 q2:7:28 q4:13:30 r1:19:32 w1:4:45 i1:3:17"
+          # Seven a day (owner decision, 2026-12-25; it was thirteen for a day, after Meta blocked the Page with code 368 on
+          # 34 posts in 24 hours). The 90-minute gate in plan.mjs is what actually holds the spacing; this table only
+          # decides what is worth posting. The rows that were taken out, to put one back:
+          #   p1:1:12 q1:4:27 q2:7:28 q4:13:30 r1:19:32 w1:4:45 i1:3:17 (i1 is weekly; r1 needs its questions)
+          TABLE: "e1:2:8 am:3:0 d1:4:5 e2:6:9 f1:9:10 g1:12:25 pm:18:4"
           # Ramadan (Hijri month 9, Umm al-Qura): more Reels (RAMADAN_PASSAGES) timed for the pre-dawn meal and before
           # iftar (about 15:00-15:30 UTC in Mecca and Cairo in winter). Outside Ramadan these never run.
           RAMADAN_TABLE: "k1:2:36 k3:12:38"

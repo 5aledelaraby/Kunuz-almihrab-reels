@@ -6,23 +6,27 @@ Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab F
 
 ## What it posts each day
 
-Thirteen posts a day since 2026-12-24 (the owner's number, after Facebook blocked the Page for 34 posts in 24 hours), and a fourteenth once a week. The table of slots in `reels.yml` is what really runs; the scripts know more slots, and any of them can be started by hand.
+Seven Reels a day since 2026-12-25, the owner's number. (It was thirteen posts for a day, after Facebook blocked the Page for 34 posts in 24 hours.) The table of slots in `reels.yml` is what really runs; the scripts know more slots, and any of them can be started by hand.
 
-| In the schedule | What | Script |
+| In the schedule | From (UTC) | What |
 |---|---|---|
-| `am pm` | Quran Reels | `tools/reels-studio/publish-reel.mjs` |
-| `e1 e2` | Reels of selected well-known passages | same |
-| `d1` | Reel of a dua that is a Quran verse | same |
-| `f1` | Reel of a passage from `FLOWER_PASSAGES` | same |
-| `g1` | English Reel | same |
-| `p1` | Picture post: a Quran passage about a Prophet | `tools/posts/publish-post.mjs` |
-| `q1 q2 q4` | Questions: complete the ayah / which surah is this ayah from / how many ayat does a surah have | same, `tools/posts/quiz.mjs` |
-| `r1` | The answers to the questions that went out that day | same |
-| `w1` | Text post that points to a section of the site | same |
-| `i1`, once a week | The post of `p1` in one of 8 other languages (the Quran text stays Arabic) | same, texts in `tools/posts/langs.mjs` |
-| `k1 k3`, only in Ramadan | Ramadan Reels: before dawn and before iftar | `publish-reel.mjs` |
+| `e1` | 2:00 to 4:00 | A selected well-known passage |
+| `am` | 3:00 to 5:00 | Quran Reel |
+| `d1` | 4:00 to 6:00 | A dua that is a Quran verse |
+| `e2` | 6:00 to 8:00 | A selected well-known passage |
+| `f1` | 9:00 to 11:00 | A passage from `FLOWER_PASSAGES` |
+| `g1` | 12:00 to 14:00 | English Reel |
+| `pm` | 18:00 to 20:00 | Quran Reel |
+| `k1 k3`, only in Ramadan | 2:00 and 12:00 | Ramadan Reels, on top of the seven |
 
-Only by hand: `s2 s3 s4 d2 d3 f2 f3 g2 z1 z2 k2 k4` (Reels), `y1 y2 y3` (three fixed try-outs), `x1 x2` (audio tests), `p2 i2` (facts about a surah), `p3 p5 i3` (Prophet stories), `p4` (an ayah and its al-Muyassar explanation), `q3 r2` (tajweed of the day and its answer), `q5` (which reciter do you listen to), `t1..t4` and `w2..w5` (text posts).
+Only by hand:
+
+- Reels (`tools/reels-studio/publish-reel.mjs`): `s2 s3 s4 d2 d3 f2 f3 g2 z1 z2 k2 k4`, `y1 y2 y3` (three fixed try-outs), `x1 x2` (audio tests).
+- Picture posts (`tools/posts/publish-post.mjs`): `p1 p3 p5` (a Quran passage about a Prophet), `p2` (facts about a surah), `p4` (an ayah and its al-Muyassar explanation), `i1 i2 i3` (the same kinds in 8 other languages, the Quran text stays Arabic).
+- Questions and answers (`tools/posts/quiz.mjs`): `q1` complete the ayah, `q2` which surah is this ayah from, `q4` how many ayat does a surah have, `r1` their answers; `q3` tajweed of the day, `r2` its answer; `q5` which reciter do you listen to.
+- Text posts that point to a section of the site: `t1..t4`, `w1..w5`.
+
+`p1 q1 q2 q4 r1 w1 i1` were in the schedule until 2026-12-25. Their rows stand in a comment above `TABLE` in `reels.yml`: to bring one back, add its row to the table and raise the number in the test `workflow slots, scripts and table agree`.
 
 Five of the Reels (`e1 d1 f1 g1 pm`) are also published as Page Stories when they are not longer than a minute. Every post carries the Hijri date, the fixed hashtags `#كنوز_المحراب` (and `#KunuzAlMihrab` in other languages) and a rotating set of others (`tools/reels-studio/hijri.mjs`, `tools/posts/langs.mjs`).
 
@@ -97,11 +101,11 @@ Everything is computed from the day number, so a question and its answer always 
 - Tajweed (`q3`, `r2`): the Quran Foundation endpoint `verses/uthmani_tajweed` is read during the run (not stored) and only tells which letters carry which rule. The Tanzil text and the markup are compared character by character and the ayah is skipped when they differ, so the drawn text is never the markup's text. The rule names (`TAJWEED_RULES` in `quiz.mjs`) are names only: no definition or explanation is written. The caption carries the Quran Foundation credit line. **The rule names and the choice of the QF classes should be reviewed by a scholar before relying on them.**
 - `q5` uses the Arabic reciter names of `config/reciters.json`.
 - Nothing is read from the comments, and the posts never tell people to comment, vote, tag or share: Meta demotes such "engagement bait" (and, when it is repeated, the whole Page). The posts only ask a question; the evening post gives the answers.
-- Change the schedule in `TABLE` in `.github/workflows/reels.yml` (`q1:4:27` = name, first hour UTC, index). Remove a slot from the table to stop it.
+- Not in the schedule since 2026-12-25. In `TABLE` in `.github/workflows/reels.yml` a row like `q1:4:27` means name, first hour UTC, index.
 
 ## Ramadan
 
-`tools/chain/plan.mjs` asks Node for the Hijri month (Umm al-Qura, Riyadh time). When it is 9 (Ramadan 1448 starts about 8-9 February 2027) the slots of `RAMADAN_TABLE` in `reels.yml` join the table: `k1` (from 2:00 UTC, before dawn) and `k3` (from 12:00 UTC, before iftar, about 15:00-15:30 UTC in Mecca and Cairo in winter). The rest of the schedule is unchanged. The captions say «رمضان كريم 🌙» and the hashtags add #Ramadan in that month.
+`tools/chain/plan.mjs` asks Node for the Hijri month (Umm al-Qura, Riyadh time). When it is 9 (Ramadan 1448 starts about 8-9 February 2027) the slots of `RAMADAN_TABLE` in `reels.yml` join the table: `k1` (from 2:00 UTC, before dawn) and `k3` (from 12:00 UTC, before iftar, about 15:00-15:30 UTC in Mecca and Cairo in winter). The seven Reels of every day stay, so a day of Ramadan has nine. The captions say «رمضان كريم 🌙» and the hashtags add #Ramadan in that month.
 
 ## The lists of passages
 
@@ -109,7 +113,7 @@ Everything is computed from the day number, so a question and its answer always 
 
 ## Text posts that point to the site, w1..w5
 
-One a day (`w1`), Arabic only: a link to one section of kunuzalmihrab.com taken from `data/site-sections.json` (name of the section and the site's own tagline), in one of four wordings. Every section comes in turn. To add a section, add it to that file with its labels in every language.
+By hand since 2026-12-25, Arabic only: a link to one section of kunuzalmihrab.com taken from `data/site-sections.json` (name of the section and the site's own tagline), in one of four wordings. Every section comes in turn. To add a section, add it to that file with its labels in every language.
 
 ## The chain, and what keeps it alive (2026-12-25)
 
