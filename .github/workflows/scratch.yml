@@ -23,4 +23,4 @@ jobs:
           npx playwright install --with-deps chromium > /dev/null
           case "${{ matrix.what }}" in *reel*) sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null ;; esac
       - run: node ${{ matrix.what }}
-        env: { RECENT: "[[2,200],[7,22]]" }
+        env: { RECENT: "[[23,97],[50,16]]" }
