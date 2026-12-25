@@ -2,6 +2,8 @@
 
 Makes and posts Quran Reels, Stories and picture posts for the Kunuz Al Mihrab Facebook Page (https://kunuzalmihrab.com), run by GitHub Actions (free on a public repository). Nothing here stores data from the Quran Foundation API; audio and facts are read during a run.
 
+**Working on the code, as a person or an assistant? Start with [AGENTS.md](AGENTS.md) and [STATUS.md](STATUS.md).** They say whether publishing is paused, and why.
+
 **What was published today, what failed and why: [the status page](https://github.com/5aledelaraby/Kunuz-almihrab-reels/tree/reels-state)** (Arabic, Cairo time, made by the runs themselves).
 
 ## What it posts each day
@@ -46,7 +48,7 @@ Each slot has a start hour that moves by up to two hours from day to day, and st
 
 - Secret: `FB_PAGE_TOKEN` (a never-expiring token; the Page and its own token are found through `/me/accounts`). Variables: `REELS_MODE` (`publish` posts; `pause` stops everything), optional `REELS_PAGE_ID`.
 - Manual run: Actions > Reels > Run workflow, pick a slot and `dry` (renders and checks, posts nothing, keeps the result for a day) or `publish`.
-- **Pause everything:** set `REELS_MODE` to `pause` under Settings > Secrets and variables > Actions > Variables (works from a phone browser). It is the first thing the workflow checks, so a paused run renders nothing and never calls Meta, on a schedule or started by hand; set it back to `publish` to resume.
+- **Pause everything:** set `REELS_MODE` to `pause` under Settings > Secrets and variables > Actions > Variables (works from a phone browser). It is the first thing the workflow checks, so a paused run renders nothing and never calls Meta, on a schedule or started by hand. Set it back to `publish` to resume; during a Facebook block (code 368) only after facebook.com/account_status shows no restriction, because a try before that can make the block longer (Meta support, 2026-12-25).
 - **Remove a reciter** (for example after a copyright claim): delete its id from `config/reciters.json`.
 - **Reciters in use:** the ones under `enabled` in `config/reciters.json` (eight EveryAyah reciters; `weights` gives Mishary Alafasy four turns of every eleven). The other names in the file are known to the code but not in the rotation. Left out on purpose: Abdul Basit (Facebook copyright claim), Mujawwad styles (too slow for 90 s), Husary Muallim, Warsh (different reading, text would not match), translations and recordings under 64 kbps. If a dropout is heard in a Reel, take the reciter out: the slot and the reciter are in the log.
 - **Add or change content:** edit `tools/shared/content.mjs` (lists of passages and Prophet stories). `npm test` checks that every ayah exists in the Tanzil file, that every Prophet has a name in every language and that every scheduled slot reaches the whole list.
@@ -61,7 +63,7 @@ Each slot has a start hour that moves by up to two hours from day to day, and st
 ## Rights (open items, decided by the owner)
 
 - Quran text: Tanzil (CC BY 3.0). **Credits (2026-12-20):** Quran Foundation's written reply says video use is allowed on condition that the video or its caption credits Quran Foundation and names the reciter, so Reel captions carry the line "القارئ: … / بيانات القرآن مقدّمة من Quran Foundation" (the video itself has no credit text). No picture or video names a source, and no caption names Tanzil or Quran.com, at the owner's request (`tests/credits.test.mjs` makes every kind of post in every language and checks it; until 2026-12-25 the surah-facts picture carried a source line and the captions of `i1..i3` named Tanzil or Quran.com). Open item: CC BY 3.0 asks for attribution and Quran Foundation's developer terms ask for credit on videos: if either rights holder objects, put the lines back in the captions (`tools/reels-studio/publish-reel.mjs`, `tools/posts/publish-post.mjs`).
-- Audio and surah facts: Quran Foundation, credited in the caption (above). The owner states Quran Foundation approved the use; no written text is on file. Facebook can still mute a Reel when a recording's rights holder claims it; remove that reciter (see above).
+- Audio and surah facts: Quran Foundation, credited in the caption (above). Quran Foundation's written reply of 2026-12-20 (above) allows it; the reply itself is with the owner, not in this repository. Facebook can still mute a Reel when a recording's rights holder claims it; remove that reciter (see above).
 - Al-Tafsir al-Muyassar (King Fahd Complex): re-use terms are **not verified**. Used at the owner's decision on 2026-12-19 (only in `p4`, which is not in the schedule), read from AlQuran.cloud during the run and named in the caption; to be cleared with the rights holder.
 - Languages: no Quran translation is used because translations have their own rights holders. If a licensed one is found, it can be added in `langs.mjs`.
 
@@ -144,7 +146,7 @@ Facebook has no "only once" for a post, and a run can be killed between "it is p
 
 ## Quiet time after a Facebook limit
 
-`tools/chain/limits.mjs`: after code 368 nothing is tried for 6 hours, after a second refusal in a row 12, then 24. For the throttling codes (4, 17, 32, 341, 613, 80001) it is 1, 2, 4 and 8 hours. One post that goes through ends it. A slot chosen by hand is not held back, so one test run by hand is always possible.
+`tools/chain/limits.mjs`: after code 368 nothing is tried for 6 hours, after a second refusal in a row 12, then 24. For the throttling codes (4, 17, 32, 341, 613, 80001) it is 1, 2, 4 and 8 hours. One post that goes through ends it. A slot chosen by hand is not held back by these hours, so during a block `REELS_MODE` stays at `pause` and nothing is started by hand: Meta support told the owner on 2026-12-25 that a try before the block ends can start its period again.
 
 Manual catch-up: Actions > Reels > Run workflow > slot `auto`, mode `publish` makes one missed slot. `tests/chain.test.mjs` plays days of the chain on a model of GitHub's queue, with runs by hand at random moments and with GitHub failing.
 
