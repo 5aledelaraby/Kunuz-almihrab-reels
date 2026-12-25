@@ -52,8 +52,10 @@ jobs:
     # The pause switch, and the first thing the workflow checks: a run only starts when the repository variable
     # REELS_MODE is exactly "publish". Set it to "pause" (Settings > Secrets and variables > Actions > Variables)
     # and every run stops here, scheduled or started by hand, so nothing is rendered and Meta is never called.
-    # Resume after a block: set it back to publish, start ONE run by hand (Actions > Reels > Run workflow, slot e1,
-    # mode publish), and if that one still fails with code 368 set it to pause again and wait longer.
+    # Do not probe a block. Meta support told the owner on 2026-12-25 that code 368 / subcode 1390008 is an automatic
+    # temporary account restriction that clears on its own, and that any attempt before it expires returns the same
+    # error and can reset the period. So while it is on: leave this at pause and start nothing, by hand either. Resume
+    # only when facebook.com/account_status shows the restriction gone, and then spread the Reels through the day.
     if: vars.REELS_MODE == 'publish'
     runs-on: ubuntu-latest
     timeout-minutes: 120
