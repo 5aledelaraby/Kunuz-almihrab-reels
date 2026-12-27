@@ -128,7 +128,9 @@ const N = cuts.length - 1;
 
 const themes = themedClips(loadRegistry(repo));
 // publish-reel.mjs passes on what the ledger allowed (tools/shared/budget.mjs); a standalone run keeps the old rule.
-const useAi = process.env.AI_PICTURES === undefined ? seed % 2 === 0 : process.env.AI_PICTURES === "1";
+// Only an explicit AI_PICTURES=1 makes pictures. A standalone run makes none: the cap in tools/shared/budget.mjs is zero
+// since the owner's decision of 2026-12-27, and this path must not be the way around it.
+const useAi = process.env.AI_PICTURES === "1";
 // The theme has to fill this Reel's cuts from its own clips; an AI Reel only needs the theme's prompt, so it can use any theme.
 // PREV_THEME is the theme of the last Reel that was published, so two Reels in a row do not land on the same one.
 let theme = pickTheme(themes, seed, useAi ? 1 : N, process.env.PREV_THEME || "");
