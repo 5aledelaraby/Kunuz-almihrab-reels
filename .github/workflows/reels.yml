@@ -126,6 +126,7 @@ jobs:
         if: steps.plan.outputs.go == 'true'
         env:
           REELS_DATE: ${{ steps.plan.outputs.date }} # the planned day, also when the run crosses midnight UTC
+          REELS_CAPTION: ${{ vars.REELS_CAPTION }} # "plain": no site link and no fixed brand hashtags in the caption
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}

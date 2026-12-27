@@ -81,6 +81,12 @@ const IS_DUA = slot.startsWith("d");
 const IS_RAMADAN = IS_RAMADAN_SLOT(slot);
 const IS_FLOWER = slot.startsWith("f") || slot.startsWith("z"); // these slots keep their own passage list
 const IS_EN = slot.startsWith("g"); // English Reel: English reading and English text under the Arabic ayah
+// Caption only: no link and no fixed brand hashtags, for the first post after a block, when a link and brand tags make the
+// post read as promotional. The video is untouched; only the words under it change. Env: REELS_CAPTION=plain.
+const PLAIN_CAPTION = process.env.REELS_CAPTION === "plain";
+const FIXED_TAGS_AR = ["#كنوز_المحراب", "#القرآن_الكريم"];
+const FIXED_TAGS_EN = ["#KunuzAlMihrab", "#Quran"];
+const plainTags = (s, fixed) => s.split(" ").filter((t) => t && !fixed.includes(t)).join(" ");
 const EN = RECITER_CONFIG.english;
 const PASSAGES = FIXED[slot] ? [FIXED[slot].passage] : IS_FLOWER ? FLOWER_PASSAGES.map((f) => [f.surah, f.from, f.to]) : IS_DUA ? DUA_PASSAGES : IS_RAMADAN ? RAMADAN_PASSAGES : slot.startsWith("e") ? SELECTED_PASSAGES : QURAN_PASSAGES;
 const dayNo = Math.floor(Date.parse(date + "T00:00:00Z") / 86_400_000);
@@ -353,9 +359,11 @@ const captionEn = () => [
   result.en.tr.map((x) => x.text).join(" "),
   `${result.en.line} (${result.surah}:${result.from === result.to ? result.from : result.from + "–" + result.to})`,
   `English translation (${EN.translation}) read by ${EN.reader_name}\nQuran data provided by Quran Foundation`,
-  `https://kunuzalmihrab.com/en/quran/${result.surah}`,
+  ...(PLAIN_CAPTION ? [] : [`https://kunuzalmihrab.com/en/quran/${result.surah}`]),
   "Kunuz Al-Mihrab · kunuzalmihrab.com",
-  hashtagsEn({ n, date: dateObj, h: hijri }),
+  PLAIN_CAPTION
+    ? plainTags(hashtagsEn({ n, date: dateObj, h: hijri }), FIXED_TAGS_EN)
+    : hashtagsEn({ n, date: dateObj, h: hijri }),
 ].join("\n\n");
 const caption = IS_EN ? captionEn() : IS_TEST
   ? "اختبار صوت داخلي: قرّاء بالترتيب. سيُحذف بعد الفحص.\nبيانات القرآن مقدّمة من Quran Foundation"
@@ -365,9 +373,11 @@ const caption = IS_EN ? captionEn() : IS_TEST
   ayat.map((a) => a.text.split(/\s+/).filter(Boolean).join(" ")).join(" "),
   `سورة ${surahAr} · ${range}`,
   `${NAMES[result.reciter] ? "القارئ: " + NAMES[result.reciter] + "\n" : ""}بيانات القرآن مقدّمة من Quran Foundation`,
-  `https://kunuzalmihrab.com/ar/quran/${result.surah}`,
+  ...(PLAIN_CAPTION ? [] : [`https://kunuzalmihrab.com/ar/quran/${result.surah}`]),
   "كنوز المحراب · kunuzalmihrab.com",
-  hashtags({ n, date: dateObj, h: hijri, isDua: IS_DUA }),
+  PLAIN_CAPTION
+    ? plainTags(hashtags({ n, date: dateObj, h: hijri, isDua: IS_DUA }), FIXED_TAGS_AR)
+    : hashtags({ n, date: dateObj, h: hijri, isDua: IS_DUA }),
 ].join("\n\n");
 // Credit (restored 2026-12-20 after Quran Foundation's written reply: video use is allowed on condition that the video or its
 // caption credits Quran Foundation and names the reciter). The Tanzil line is still left out at the owner's request.
