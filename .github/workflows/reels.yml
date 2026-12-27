@@ -98,6 +98,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SLOT: ${{ steps.plan.outputs.slots }}
           PLAN_DATE: ${{ steps.plan.outputs.date }}
+          REELS_AI_REELS_PER_DAY: ${{ vars.REELS_AI_REELS_PER_DAY }} # so the status page shows the real cap
           WHY: ${{ steps.plan.outputs.why }}
           LEFT: ${{ steps.plan.outputs.left }}
         run: node tools/status/note.mjs plan
@@ -119,6 +120,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HAS_AI: ${{ secrets.CF_AI_TOKEN != '' && secrets.CF_ACCOUNT_ID != '' }}
+          REELS_AI_REELS_PER_DAY: ${{ vars.REELS_AI_REELS_PER_DAY }} # AI Reels a day; unset or 0 means none
           SLOT: ${{ steps.plan.outputs.slots }}
         run: node tools/shared/ai-quota.mjs book "$SLOT" "out/$SLOT"
       - name: Make the Reel
@@ -126,6 +128,7 @@ jobs:
         if: steps.plan.outputs.go == 'true'
         env:
           REELS_DATE: ${{ steps.plan.outputs.date }} # the planned day, also when the run crosses midnight UTC
+          REELS_AI_REELS_PER_DAY: ${{ vars.REELS_AI_REELS_PER_DAY }} # AI Reels a day; unset or 0 means none
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}

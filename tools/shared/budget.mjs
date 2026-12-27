@@ -18,7 +18,15 @@
 export const FREE_NEURONS_PER_DAY = 10_000;
 export const NEURONS_PER_PICTURE = 313;
 export const PICTURES_PER_REEL = 10;
-export const AI_REELS_PER_DAY = 3;
+// Owner decision 2026-12-27: no Reel with AI pictures for now. The cap comes from the repository variable
+// REELS_AI_REELS_PER_DAY, and an unset or unreadable value means zero, so the pipeline cannot make AI stills by
+// accident. Set the variable to 3 to bring back the old ration.
+export const AI_REELS_PER_DAY = (() => {
+  const raw = process.env.REELS_AI_REELS_PER_DAY;
+  if (raw === undefined || raw.trim() === "") return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+})();
 export const AI_BLOCK_HOURS = 8;
 const LEAD_MS = 15 * 60_000; // the pictures are made a few minutes after the booking
 const KEEP_DAYS = 14;

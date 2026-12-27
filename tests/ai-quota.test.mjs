@@ -7,6 +7,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import "./helpers/ai-cap.mjs";
 import { seeded } from "./helpers/actions-sim.mjs";
 import { AI_REELS_PER_DAY, FREE_NEURONS_PER_DAY, NEURONS_PER_PICTURE, PICTURES_PER_REEL, aiBudget, book, settleBooking, usage } from "../tools/shared/budget.mjs";
 import { makesReel } from "../tools/shared/ai-quota.mjs";

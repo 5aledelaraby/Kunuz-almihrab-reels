@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import "./helpers/ai-cap.mjs";
 import { headline, nameOf, reason, statusPage, tidy } from "../tools/status/page.mjs";
 import { lastProblem } from "../tools/status/note.mjs";
 import { failureText } from "../tools/status/tell.mjs";
