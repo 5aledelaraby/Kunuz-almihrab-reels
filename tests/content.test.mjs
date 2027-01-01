@@ -153,10 +153,12 @@ test("every Story slot is a slot the schedule actually runs", () => {
   // dropped four of the five daily Stories.
   const wf = readFileSync(path.join(root, ".github/workflows/reels.yml"), "utf8");
   const table = new Set(wf.match(/\bTABLE: "([^"]+)"/)[1].split(" ").map((r) => r.split(":")[0]));
-  const story = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const STORY_SLOTS = \[([^\]]+)\]/)[1].match(/\w+/g);
+  const storySrc = readFileSync(path.join(root, "tools/reels-studio/publish-reel.mjs"), "utf8").match(/const STORY_SLOTS = \[([^\]]*)\]/)[1];
+  const story = storySrc.match(/\w+/g) ?? [];
   const missing = story.filter((s) => !table.has(s));
   assert.deepEqual(missing, [], "STORY_SLOTS names a slot the schedule never runs");
-  assert.equal(story.length, 5, "five Stories a day is what the owner asked for");
+  // Stories are off since the owner's request of 2027-01-01; while they were on it was five a day.
+  assert.ok(story.length === 0 || story.length === 5, "Stories are either off or five a day");
 });
 
 test("the reciter list is not empty and has no duplicates", () => {
