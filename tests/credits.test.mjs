@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { LANGS } from "../tools/posts/langs.mjs";
-import { ayahCard, footer } from "../tools/reels-studio/labels.mjs";
+import { ayahCard, frame } from "../tools/reels-studio/labels.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const run = promisify(execFile);
@@ -44,8 +44,10 @@ test("no picture names a source, and no caption names Tanzil or Quran.com, in ev
   assert.equal(new Set(facts.map((p) => p.picture.replace(/\s+/g, " "))).size, facts.length, "every language was really drawn");
 });
 
-test("a Reel shows the surah, the ayah, the site, the page and the designer, and no source", () => {
-  assert.doesNotMatch(footer(), SOURCES);
-  assert.match(footer(), /Designed by KHALED ELARABY/);
+test("a Reel shows the surah, the ayah, the logo, the site and the designer, and no source", () => {
+  for (const lang of ["ar", "en"]) {
+    assert.doesNotMatch(frame(lang), SOURCES);
+    assert.match(frame(lang), /Designed by KHALED ELARABY/);
+  }
   assert.doesNotMatch(ayahCard.toString(), SOURCES);
 });

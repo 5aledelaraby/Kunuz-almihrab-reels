@@ -52,9 +52,9 @@ export function frameCss({ top, en, fonts }) {
 @font-face{font-family:P;src:url(${fonts.arabic})}
 @font-face{font-family:I;src:url(${fonts.latin})}
 html,body{margin:0;width:1080px;height:1920px;overflow:hidden}body{position:relative;color:#fff}
-.shade{position:absolute;inset:0;background:linear-gradient(rgba(${NIGHT},.62),rgba(${NIGHT},.42) 270px,rgba(${NIGHT},0) 520px,rgba(${NIGHT},0) 1330px,rgba(${NIGHT},.6) 1560px,rgba(${NIGHT},.72))}
-.brand{position:absolute;left:0;width:1080px;top:${BRAND_TOP}px;height:${BRAND_HEIGHT}px;display:flex;align-items:center;justify-content:center;gap:24px;direction:rtl;filter:drop-shadow(0 3px 10px rgba(${NIGHT},.75))}
-.brand.latin{direction:ltr}.brand .mark{height:${BRAND_HEIGHT}px}.brand .name{height:62px}.brand.latin .name{height:40px}
+.shade{position:absolute;inset:0;background:linear-gradient(rgba(${NIGHT},.44),rgba(${NIGHT},.34) 300px,rgba(${NIGHT},0) 540px,rgba(${NIGHT},0) 1360px,rgba(${NIGHT},.38) 1560px,rgba(${NIGHT},.5))}
+.brand{position:absolute;left:0;width:1080px;top:${BRAND_TOP}px;height:${BRAND_HEIGHT}px;display:flex;align-items:center;justify-content:center;gap:26px;direction:rtl;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55)) drop-shadow(0 4px 18px rgba(${NIGHT},.6))}
+.brand.latin{direction:ltr}.brand .mark{height:${BRAND_HEIGHT}px}.brand .name{height:72px}.brand.latin .name{height:46px}
 .sh{position:absolute;left:-120px;width:1320px;top:${top - 40}px;height:${en ? 900 : 560}px;background:radial-gradient(closest-side,rgba(${NIGHT},.62),rgba(${NIGHT},0))}
 .box{position:absolute;left:70px;width:940px;top:${top}px;min-height:${CARD_MIN_HEIGHT}px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
 text-shadow:0 0 6px rgba(0,0,0,.95),0 2px 10px rgba(0,0,0,.95),0 0 30px rgba(0,0,0,.8)}
@@ -62,8 +62,8 @@ text-shadow:0 0 6px rgba(0,0,0,.95),0 2px 10px rgba(0,0,0,.95),0 0 30px rgba(0,0
 .n{font-family:P,I,sans-serif;font-size:30px;opacity:.92;margin-top:14px}
 .gem{display:inline-block;width:.42em;height:.42em;margin:0 .32em;vertical-align:.16em;background:${GOLD};transform:rotate(45deg);border-radius:2px;box-shadow:0 0 6px rgba(0,0,0,.8)}
 .en{font-family:I,sans-serif;font-size:42px;line-height:1.4;direction:ltr;margin-top:30px}
-.f{position:absolute;left:0;width:1080px;top:${FOOTER_TOP}px;display:flex;flex-direction:column;align-items:center;gap:14px;direction:ltr;font-family:I,sans-serif;text-shadow:0 2px 8px rgba(0,0,0,.8)}
-.site{font-size:38px;font-weight:600;letter-spacing:.5px}.by{font-size:19px;letter-spacing:1.5px;opacity:.75}`;
+.f{position:absolute;left:0;width:1080px;top:${FOOTER_TOP}px;display:flex;flex-direction:column;align-items:center;gap:14px;direction:ltr;font-family:I,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.85),0 2px 14px rgba(0,0,0,.7)}
+.site{font-size:38px;font-weight:600;letter-spacing:.5px}.by{font-size:19px;letter-spacing:1.5px;opacity:.85}`;
 }
 
 // ---- the brand's colours (docs/BRAND_GUIDELINES.md in the site's repository) ----
@@ -71,12 +71,12 @@ const NIGHT = "4,51,46";  // the dark emerald, as r,g,b
 const GOLD = "#FFC84A";   // the jewel
 
 // ---- geometry, in px of the 1080x1920 frame (cine.mjs enforces it) ----
-export const BRAND_TOP = 280;          // under Facebook's top overlay (~270 px)
-export const BRAND_HEIGHT = 116;
+export const BRAND_TOP = 272;          // under Facebook's top overlay (~270 px)
+export const BRAND_HEIGHT = 136;
 export const FOOTER_TOP = 1500;        // the footer's first line
 export const CARD_BOTTOM_LIMIT = 1440; // the card never reaches further down than this, so it cannot touch the footer
 export const CARD_MIN_HEIGHT = 480;    // the card's box: short ayat keep the height and position they always had
-export const CARD_MIN_TOP = 420;       // a long ayah may start higher, but never reaches the logo
+export const CARD_MIN_TOP = 460;       // a long ayah may start higher, but never reaches the logo
 export const REF_FONT_START = 30;      // the reference line, the same size as the ayah number it replaced
 export const REF_FONT_FLOOR = 20;      // it shrinks to fit one line, and never below this
 
