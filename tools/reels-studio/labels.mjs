@@ -52,7 +52,7 @@ export function frameCss({ top, en, fonts }) {
 @font-face{font-family:P;src:url(${fonts.arabic})}
 @font-face{font-family:I;src:url(${fonts.latin})}
 html,body{margin:0;width:1080px;height:1920px;overflow:hidden}body{position:relative;color:#fff}
-.shade{position:absolute;inset:0;background:linear-gradient(rgba(${NIGHT},.44),rgba(${NIGHT},.34) 300px,rgba(${NIGHT},0) 540px,rgba(${NIGHT},0) 1360px,rgba(${NIGHT},.38) 1560px,rgba(${NIGHT},.5))}
+.shade{position:absolute;inset:0;background:linear-gradient(rgba(${NIGHT},.2),rgba(${NIGHT},.28) 330px,rgba(${NIGHT},0) 560px,rgba(${NIGHT},0) 1380px,rgba(${NIGHT},.3) 1540px,rgba(${NIGHT},.24) 1700px,rgba(${NIGHT},.24))}
 .brand{position:absolute;left:0;width:1080px;top:${BRAND_TOP}px;height:${BRAND_HEIGHT}px;display:flex;align-items:center;justify-content:center;gap:26px;direction:rtl;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55)) drop-shadow(0 4px 18px rgba(${NIGHT},.6))}
 .brand.latin{direction:ltr}.brand .mark{height:${BRAND_HEIGHT}px}.brand .name{height:72px}.brand.latin .name{height:46px}
 .sh{position:absolute;left:-120px;width:1320px;top:${top - 40}px;height:${en ? 900 : 560}px;background:radial-gradient(closest-side,rgba(${NIGHT},.62),rgba(${NIGHT},0))}
