@@ -1,7 +1,7 @@
 # usage: run.sh stills | <slot>
 set -ex
 mkdir -p lab-out
-if [ "$1" = stills ]; then FIT=1 node lab/stills.mjs; exit; fi
+if [ "$1" = stills ]; then node lab/stills.mjs; exit; fi
 echo '{"reels":[]}' > /tmp/log.json
 REELS_DATE=2027-01-02 node tools/reels-studio/publish-reel.mjs "$1" "out/$1" /tmp/log.json 2>&1 | tee "lab-out/$1.log"
 v=out/$1/final.mp4; d=$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 $v)
