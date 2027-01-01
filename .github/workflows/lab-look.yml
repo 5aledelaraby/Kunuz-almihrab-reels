@@ -1,0 +1,27 @@
+name: Lab look
+# Temporary, on its own branch only: draws the new look and keeps the pictures on the branch lab/reels-look-out.
+# It has no secret, does not read or write the posting log and posts nothing.
+on:
+  push:
+    branches: [lab/reels-look]
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: |
+          grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ | xargs -r sudo rm -f
+          npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: bash lab/run.sh
+      - if: always()
+        run: |
+          git config user.name "lab" && git config user.email "lab@users.noreply.github.com"
+          git checkout -q --orphan out && git rm -rq --cached . && git add -f lab-out && git commit -qm "Lab pictures"
+          git push -qf origin HEAD:lab/reels-look-out
