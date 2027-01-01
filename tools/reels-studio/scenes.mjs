@@ -74,7 +74,7 @@ export function spread(list, count, turn = 0) {
 export const TRANSITION = "fade";
 // how long the cross-fade lasts, centred on the cut (seconds)
 export const CROSSFADE = 0.5;
-export const TEXT_TOPS = [640, 420, 880, 560, 760]; // px from the top of the 1920 frame
+export const TEXT_TOPS = [640, 460, 880, 560, 760]; // px from the top of the 1920 frame, all below the logo
 export const MOVES = ["in", "out", "left", "right", "up"];
 
 // How a phrase's text layer arrives. Owner's decision 2026-12-23: it must never be partly faded while it is being

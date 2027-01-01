@@ -1,6 +1,7 @@
-// The small text burned into a Reel: the reference line under the ayah, and the footer.
-// Pure string builders and the geometry they share with cine.mjs, so tests/content.test.mjs can pin both without
-// rendering anything.
+// Everything that is drawn over the pictures of a Reel: the logo, the ayah, the reference under it, and the footer.
+// Pure string builders, their style and the geometry they share with cine.mjs, so tests/content.test.mjs can pin them
+// without rendering anything.
+import path from "node:path";
 
 // Arabic-Indic digits, as the rest of the Arabic on-screen text uses.
 export const AD = (x) => String(x).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[d]);
@@ -21,20 +22,61 @@ export function passageRef(lang, name, from, to) {
 // One phrase of the passage: the ayah text, its English translation on the English Reels, and the reference line
 // under it. Owner's choice, 2026-12-23: the reference sits under the ayah, not in the footer.
 export function ayahCard({ lang, text, en, ayah, name }) {
-  return `<div class="sh"></div><div class="box"><div class="v">﴿${esc(text)}﴾</div>${en ? `<div class="en">${esc(en)}</div>` : ""}<div class="n">${passageRef(lang, name, ayah, ayah)}</div></div>`;
+  const ref = passageRef(lang, name, ayah, ayah).replace(" · ", ` <span class="gem"></span> `);
+  return `<div class="sh"></div><div class="box"><div class="v"><span class="br">﴿</span>${esc(text)}<span class="br">﴾</span></div>${en ? `<div class="en">${esc(en)}</div>` : ""}<div class="n">${ref}</div></div>`;
 }
 
-// The footer that stays on screen for the whole Reel: the site address, the page name and the designer credit.
+// The owner's logo of 2026-12-26 (the carved mihrab on an open mushaf, with the jewel) beside the drawn name, at the top
+// of the frame for the whole Reel. An English Reel carries the English name. The files are in assets/brand.
+const asset = (f) => "file://" + path.resolve(import.meta.dirname, "../../assets/brand", f);
+export function brand(lang = "ar") {
+  const name = lang === "en" ? ["name-en.svg", "Kunuz Al Mihrab"] : ["name-ar.svg", "كنوز المحراب"];
+  return `<div class="brand${lang === "en" ? " latin" : ""}"><img class="mark" src="${asset("mark.webp")}" alt=""><img class="name" src="${asset(name[0])}" alt="${name[1]}"></div>`;
+}
+
+// The footer, also there for the whole Reel: the site address and the designer credit.
 // The blue Facebook mark was drawn here until 2026-12-23 and is not coming back.
 export function footer() {
-  return `<div class="f"><div style="direction:ltr;font-size:36px">kunuzalmihrab.com</div><div style="font-size:28px">كنوز المحراب</div><div style="direction:ltr;font-size:19px;letter-spacing:1.5px;opacity:.7">Designed by KHALED ELARABY</div></div>`;
+  return `<div class="f"><div class="site">kunuzalmihrab.com</div><div class="by">Designed by KHALED ELARABY</div></div>`;
 }
 
-// ---- geometry of the card, in px of the 1080x1920 frame (cine.mjs enforces it) ----
+// What lies between the pictures and the ayah: a soft emerald shade at both ends, so the white logo and address can be
+// read on snow and clouds too, then the logo and the footer.
+export function frame(lang = "ar") {
+  return `<div class="shade"></div>${brand(lang)}${footer()}`;
+}
+
+// The style of all of it. `top` is where this Reel's card starts, `en` an English Reel, `fonts` the three font files.
+export function frameCss({ top, en, fonts }) {
+  return `@font-face{font-family:Q;src:url(${fonts.quran})}
+@font-face{font-family:P;src:url(${fonts.arabic})}
+@font-face{font-family:I;src:url(${fonts.latin})}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden}body{position:relative;color:#fff}
+.shade{position:absolute;inset:0;background:linear-gradient(rgba(${NIGHT},.44),rgba(${NIGHT},.34) 300px,rgba(${NIGHT},0) 540px,rgba(${NIGHT},0) 1360px,rgba(${NIGHT},.38) 1560px,rgba(${NIGHT},.5))}
+.brand{position:absolute;left:0;width:1080px;top:${BRAND_TOP}px;height:${BRAND_HEIGHT}px;display:flex;align-items:center;justify-content:center;gap:26px;direction:rtl;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55)) drop-shadow(0 4px 18px rgba(${NIGHT},.6))}
+.brand.latin{direction:ltr}.brand .mark{height:${BRAND_HEIGHT}px}.brand .name{height:72px}.brand.latin .name{height:46px}
+.sh{position:absolute;left:-120px;width:1320px;top:${top - 40}px;height:${en ? 900 : 560}px;background:radial-gradient(closest-side,rgba(${NIGHT},.62),rgba(${NIGHT},0))}
+.box{position:absolute;left:70px;width:940px;top:${top}px;min-height:${CARD_MIN_HEIGHT}px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+text-shadow:0 0 6px rgba(0,0,0,.95),0 2px 10px rgba(0,0,0,.95),0 0 30px rgba(0,0,0,.8)}
+.v{font-family:Q;line-height:2.1;max-width:940px;-webkit-text-stroke:1px #fff}.br{color:${GOLD};-webkit-text-stroke-color:${GOLD}}
+.n{font-family:P,I,sans-serif;font-size:30px;opacity:.92;margin-top:14px}
+.gem{display:inline-block;width:.42em;height:.42em;margin:0 .32em;vertical-align:.16em;background:${GOLD};transform:rotate(45deg);border-radius:2px;box-shadow:0 0 6px rgba(0,0,0,.8)}
+.en{font-family:I,sans-serif;font-size:42px;line-height:1.4;direction:ltr;margin-top:30px}
+.f{position:absolute;left:0;width:1080px;top:${FOOTER_TOP}px;display:flex;flex-direction:column;align-items:center;gap:14px;direction:ltr;font-family:I,sans-serif;text-shadow:0 1px 4px rgba(0,0,0,.85),0 2px 14px rgba(0,0,0,.7)}
+.site{font-size:38px;font-weight:600;letter-spacing:.5px}.by{font-size:19px;letter-spacing:1.5px;opacity:.85}`;
+}
+
+// ---- the brand's colours (docs/BRAND_GUIDELINES.md in the site's repository) ----
+const NIGHT = "4,51,46";  // the dark emerald, as r,g,b
+const GOLD = "#FFC84A";   // the jewel
+
+// ---- geometry, in px of the 1080x1920 frame (cine.mjs enforces it) ----
+export const BRAND_TOP = 272;          // under Facebook's top overlay (~270 px)
+export const BRAND_HEIGHT = 136;
 export const FOOTER_TOP = 1500;        // the footer's first line
 export const CARD_BOTTOM_LIMIT = 1440; // the card never reaches further down than this, so it cannot touch the footer
 export const CARD_MIN_HEIGHT = 480;    // the card's box: short ayat keep the height and position they always had
-export const CARD_MIN_TOP = 300;       // a long ayah may start higher, but never under Facebook's top overlay (~270 px)
+export const CARD_MIN_TOP = 460;       // a long ayah may start higher, but never reaches the logo
 export const REF_FONT_START = 30;      // the reference line, the same size as the ayah number it replaced
 export const REF_FONT_FLOOR = 20;      // it shrinks to fit one line, and never below this
 
@@ -58,7 +100,7 @@ export function fitCard({ en, start, bottom, minHeight, minTop, refStart, refFlo
     v.style.textWrap = "balance";
     v.style.maxWidth = "940px";
     const w = v.textContent.split(" ");
-    v.innerHTML = w.map((x, i) => (i === 0 || i === w.length - 1 ? `<span style="white-space:nowrap">${x}</span>` : x)).join(" ");
+    v.innerHTML = w.map((x, i) => (i === 0 || i === w.length - 1 ? `<span style="white-space:nowrap">${x.replace(/[﴿﴾]/g, '<span class="br">$&</span>')}</span>` : x)).join(" ");
   }
   // The reference is one line, always: it shrinks to fit the card's width and stops at a readable floor.
   let rs = refStart;

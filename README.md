@@ -80,7 +80,13 @@ Each slot has a start hour that moves by up to two hours from day to day, and st
 
 ## Frame (all Reels)
 
-Facebook covers the top ~270 px and the bottom third of a Reel with its own buttons and caption, so the passage stays above y ~1450 and the footer sits at y 1500: the site address (`kunuzalmihrab.com`), the page name (كنوز المحراب) and the small designer credit. Under the ayah there is one small line naming the surah and the ayah (`سورة الأعلى · الآية ٢`, and `Surah Al-A'la · Ayah 2` on the English Reels), in Arabic-Indic digits on the Arabic Reels. The wording lives in `tools/reels-studio/labels.mjs`. That line never wraps: it shrinks to fit, down to 20 px. A long ayah grows the card downwards and, if it still needs room, the card starts higher, but the card never reaches past y 1440 so it can never touch the footer at y 1500. A blue Facebook mark was drawn next to the page name until 2026-12-23; the owner asked for it to be removed, so no platform mark is burned into a Reel (`tests/content.test.mjs` keeps it out).
+Facebook covers the top ~270 px and the bottom third of a Reel with its own buttons and caption. From the top:
+
+- **The logo** (y 272 to 408), for the whole Reel: the carved mihrab with the jewel beside the drawn name, the Arabic name on the Arabic Reels and `Kunuz Al Mihrab` on the English ones. The files are in `assets/brand` (from the owner's final set of 2026-12-26).
+- **The ayah**, between two gold brackets, and under it one small line naming the surah and the ayah (`سورة الأعلى ◆ الآية ٢`, and `Surah Al-A'la ◆ Ayah 2` on the English Reels), in Arabic-Indic digits on the Arabic Reels, with a small gold jewel between the two. That line never wraps: it shrinks to fit, down to 20 px. A long ayah grows the card downwards and, if it still needs room, the card starts higher, but never above y 460, so it cannot touch the logo, and never past y 1440, so it cannot touch the footer.
+- **The footer** (y 1500): the site address (`kunuzalmihrab.com`) and the small designer credit.
+
+A light shade of the brand's dark emerald (`#04332E`) lies over the two ends of the picture, under the words, so the white logo and address can be read on snow and clouds. All of it lives in `tools/reels-studio/labels.mjs`. A blue Facebook mark was drawn next to the page name until 2026-12-23; the owner asked for it to be removed, so no platform mark is burned into a Reel (`tests/content.test.mjs` keeps it out).
 
 ## English Reels (2026-12-20)
 
