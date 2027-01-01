@@ -20,7 +20,9 @@ const [slot, outArg, stateArg] = process.argv.slice(2);
 // Five Stories a day, mixed on purpose and spread over the day: a selected passage (e1, early), a dua (d1),
 // a flower (f1, morning), the English Reel (g1, noon) and the evening Quran Reel (pm). Every one of these is in the
 // workflow's schedule; the old list named slots that no longer run (d2, f2, s4, d3) and silently cost four Stories.
-const STORY_SLOTS = ["e1", "d1", "f1", "g1", "pm"];
+// Stories on the Page are OFF (owner request 2027-01-01: «متنزلش حالة ع الفيسبوك»). The list is empty on purpose, so
+// nothing is asked of the Story API and tools/publish/once.mjs never calls it. Put slot names back here to bring them back.
+const STORY_SLOTS = [];
 const SLOTS = ["am", "s2", "s3", "s4", "pm", "d1", "d2", "d3", "e1", "e2", "f1", "f2", "f3", "g1", "g2"]; // g1, g2: English Reels
 // Dispatch-only slots (never scheduled): three Reels for the owner to try on Facebook, 2026-12-20. Each has its own sheikh, a passage
 // from the middle of a surah (all three passages are in the verified lists in shared/content.mjs) and its own template.
