@@ -8,6 +8,10 @@ permissions:
   contents: write
 jobs:
   look:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [stills, am, d1, e1, f1, g1, pm, k1]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -19,9 +23,19 @@ jobs:
           grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ | xargs -r sudo rm -f
           npx playwright install --with-deps chromium
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: bash lab/run.sh
+      - run: bash -o pipefail lab/run.sh ${{ matrix.what }}
       - if: always()
-        run: |
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.what }}", path: lab-out, retention-days: 1 }
+  keep:
+    needs: look
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: lab-out, merge-multiple: true }
+      - run: |
           git config user.name "lab" && git config user.email "lab@users.noreply.github.com"
           git checkout -q --orphan out && git rm -rq --cached . && git add -f lab-out && git commit -qm "Lab pictures"
           git push -qf origin HEAD:lab/reels-look-out
