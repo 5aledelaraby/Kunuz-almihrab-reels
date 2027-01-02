@@ -10,7 +10,7 @@ import { loadRegistry, fetchClip, pixabayClip } from "./footage.mjs";
 import { loadTiming, segmentsFor, phrases } from "./timing.mjs";
 import { themedClips, walk, spread, pickTheme, TRANSITION, CROSSFADE, TEXT_TOPS, MOVES, TEXT_RISE_PX, TEXT_RISE_SEC, textFadeIn } from "./scenes.mjs";
 import { aiImage } from "./ai-image.mjs";
-import { ayahCard, footer, fitCard, CARD_BOTTOM_LIMIT, CARD_MIN_HEIGHT, CARD_MIN_TOP, REF_FONT_START, REF_FONT_FLOOR } from "./labels.mjs";
+import { ayahCard, frame, frameCss, fitCard, CARD_BOTTOM_LIMIT, CARD_MIN_HEIGHT, CARD_MIN_TOP, REF_FONT_START, REF_FONT_FLOOR } from "./labels.mjs";
 
 const repo = path.resolve(import.meta.dirname, "../..");
 const { chromium } = createRequire(path.join(repo, "package.json"))("playwright");
@@ -85,16 +85,11 @@ console.log("text integrity: OK");
 const n = cards.length;
 const top = TR ? 560 : TEXT_TOPS[seed % TEXT_TOPS.length];
 const font = (p) => "file://" + path.join(repo, "node_modules/@fontsource", p);
-const css = `@font-face{font-family:Q;src:url(${font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2")})}
-@font-face{font-family:P;src:url(${font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2")})}
-@font-face{font-family:I;src:url(${font("../@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")})}
-html,body{margin:0;width:1080px;height:1920px;overflow:hidden}body{position:relative;color:#fff}
-.sh{position:absolute;left:-120px;width:1320px;top:${top - 40}px;height:${TR ? 900 : 560}px;background:radial-gradient(closest-side,rgba(0,0,0,.55),rgba(0,0,0,0))}
-.box{position:absolute;left:70px;width:940px;top:${top}px;min-height:${CARD_MIN_HEIGHT}px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
-text-shadow:0 0 6px rgba(0,0,0,.95),0 2px 10px rgba(0,0,0,.95),0 0 30px rgba(0,0,0,.8)}
-.v{font-family:Q;line-height:2.1;max-width:940px;-webkit-text-stroke:1px #fff}.n{font-family:P;font-size:30px;opacity:.85;margin-top:14px}
-.en{font-family:I,sans-serif;font-size:42px;line-height:1.4;direction:ltr;margin-top:30px}
-.f{position:absolute;left:0;width:1080px;top:1500px;display:flex;flex-direction:column;align-items:center;gap:12px;font-family:P,sans-serif;text-shadow:0 2px 8px rgba(0,0,0,.9);opacity:.85}`;
+const css = frameCss({ top, en: !!TR, fonts: {
+  quran: font("amiri-quran/files/amiri-quran-arabic-400-normal.woff2"),
+  arabic: font("ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2"),
+  latin: font("../@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"),
+} });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
 async function shot(body, file) {
@@ -111,9 +106,9 @@ async function shot(body, file) {
 }
 for (const [i, c] of cards.entries())
   await shot(ayahCard({ lang, text: c.text, en: c.en, ayah: c.ayah, name: surahName }), path.join(work, `t${i}.png`));
-// The footer carries the site address, the page name and the designer credit. The blue Facebook mark that used to
-// sit next to the page name was removed on 2026-12-23 and tests/content.test.mjs keeps it out.
-await shot(footer(), path.join(work, "footer.png"));
+// The frame: the logo with the drawn name at the top, the site address and the designer credit at the bottom. The blue
+// Facebook mark was removed on 2026-12-23 and tests/content.test.mjs keeps it out.
+await shot(frame(lang), path.join(work, "frame.png"));
 await browser.close();
 
 // scenes: a new background with a new phrase, but never faster than every 3.5 s
@@ -194,7 +189,7 @@ for (let i = 0; i < N; i++) {
   args.push(...(s.still ? ["-loop", "1", "-framerate", "30"] : ["-stream_loop", "-1"]), "-t", (len(i) + 0.5).toFixed(2), "-i", s.file);
 }
 for (let i = 0; i < n; i++) args.push("-i", path.join(work, `t${i}.png`));
-args.push("-i", path.join(work, "footer.png"));
+args.push("-i", path.join(work, "frame.png"));
 for (let i = 0; i < N; i++) {
   const L = len(i).toFixed(2), p = `min(t/${L},1)`, move = MOVES[(seed + i) % MOVES.length];
   const amount = seq[i].still ? 0.22 : 0.1;
@@ -209,6 +204,9 @@ for (let i = 1; i < N; i++) {
   F.push(`[${last}][c${i}]xfade=transition=${transition}:duration=${X}:offset=${(cuts[i] - X / 2).toFixed(2)}[x${i}]`);
   last = "x" + i;
 }
+// the frame lies under the words, so its shade never dims them
+F.push(`[${last}][${N + n}:v]overlay[framed]`);
+last = "framed";
 cards.forEach((c, i) => {
   // The phrase arrives softly (see textFadeIn in scenes.mjs): the opening phrase fades in inside the silence before
   // the recitation, later phrases arrive at full opacity and carry the rise instead. The fade-out at the end of a
@@ -223,7 +221,7 @@ cards.forEach((c, i) => {
   F.push(`[${last}][t${i}]overlay=enable='between(t,${a.toFixed(2)},${b.toFixed(2)})':x=0:y='(1-${rise})*(1-${rise})*${TEXT_RISE_PX}'[o${i}]`);
   last = "o" + i;
 });
-F.push(`[${last}][${N + n}:v]overlay,fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6,format=yuv420p[v]`);
+F.push(`[${last}]fade=t=out:st=${(total - 0.6).toFixed(2)}:d=0.6,format=yuv420p[v]`);
 // loudness: join the recitation, measure it, then one constant gain to -16 LUFS and a gentle limiter
 const joined = path.join(work, "joined.wav"), list = path.join(work, "list.txt");
 writeFileSync(list, wavs.map((w) => `file '${w}'`).join("\n"));

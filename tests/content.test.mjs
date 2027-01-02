@@ -375,19 +375,26 @@ test("footage: no decorative-pattern clips in the library", async () => {
   assert.ok(!reg.some((c) => /geometric|arabesque|pattern|ornament/i.test(c.title)));
 });
 
-test("frame: the Facebook mark is gone, the designer credit stays", () => {
-  // Owner's decisions, 2026-12-23: the blue Facebook mark (#1877F2) comes out of the Reel for good, and the
-  // "Designed by ..." line stays. Both live in tools/reels-studio/labels.mjs now.
+test("frame: the new logo with the drawn name, the address and the designer; the Facebook mark stays out", async () => {
+  // Owner's decisions: no Facebook mark and the "Designed by ..." line stays (2026-12-23); his new logo on every Reel (2027-01-01).
+  const { frame } = await import("../tools/reels-studio/labels.mjs");
   const labels = readFileSync(path.join(root, "tools/reels-studio/labels.mjs"), "utf8");
   const cine = readFileSync(path.join(root, "tools/reels-studio/cine.mjs"), "utf8");
   assert.ok(!/#1877F2/i.test(labels + cine), "the Facebook logo is drawn again");
-  assert.ok(/Designed by KHALED ELARABY/.test(labels), "the designer credit was dropped");
-  assert.ok(/kunuzalmihrab\.com/.test(labels), "the footer keeps the site address");
-  assert.ok(/كنوز المحراب/.test(labels), "the footer keeps the page name");
+  assert.match(cine, /shot\(frame\(lang\)/, "the frame is drawn on every Reel, in the Reel's language");
+  for (const [lang, name, file] of [["ar", "كنوز المحراب", "name-ar.svg"], ["en", "Kunuz Al Mihrab", "name-en.svg"]]) {
+    const f = frame(lang);
+    assert.ok(f.includes("kunuzalmihrab.com") && f.includes("Designed by KHALED ELARABY") && f.includes(name) && f.includes(file), lang);
+    // a missing file would leave a hole where the logo belongs
+    const files = [...f.matchAll(/src="file:\/\/([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(files.length, 2, "the mark and the name");
+    for (const x of files) assert.ok(readFileSync(x).length > 1000, x);
+  }
+  assert.ok(!frame("en").includes("كنوز"), "an English Reel carries the English name");
 });
 
 test("reference on screen: surah name and ayah number, in Arabic and in English", async () => {
-  const { passageRef, ayahCard, footer } = await import("../tools/reels-studio/labels.mjs");
+  const { passageRef, ayahCard, frame } = await import("../tools/reels-studio/labels.mjs");
   // Arabic Reels: Arabic surah name from data/surah-names.json, Arabic-Indic digits
   assert.equal(passageRef("ar", "الأعلى", 2, 2), "سورة الأعلى · الآية ٢");
   assert.equal(passageRef("ar", "الأعلى", 1, 9), "سورة الأعلى · الآيات ١–٩");
@@ -398,13 +405,14 @@ test("reference on screen: surah name and ayah number, in Arabic and in English"
   // a surah with no name shows the ayah part alone rather than a broken line
   assert.equal(passageRef("ar", "", 2, 2), "الآية ٢");
   assert.equal(passageRef("en", "", 2, 2), "Ayah 2");
-  // the reference is the only line under the ayah (owner's choice, 2026-12-23), and the footer is unchanged
-  const card = ayahCard({ lang: "ar", text: "ٱلَّذِى خَلَقَ فَسَوَّىٰ", en: "", ayah: 2, name: "الأعلى" });
-  assert.ok(card.includes("سورة الأعلى · الآية ٢"));
+  // the reference is the only line under the ayah (owner's choice, 2026-12-23); on the card the dot is the logo's jewel
+  const text = "ٱلَّذِى خَلَقَ فَسَوَّىٰ";
+  const card = ayahCard({ lang: "ar", text, en: "", ayah: 2, name: "الأعلى" });
+  assert.ok(card.includes('سورة الأعلى <span class="gem"></span> الآية ٢'));
   assert.ok(!card.includes(">الآية ٢<"), "the bare ayah number is gone");
-  const f = footer();
-  assert.ok(f.includes("kunuzalmihrab.com") && f.includes("كنوز المحراب") && f.includes("Designed by KHALED ELARABY"));
-  assert.ok(!f.includes("سورة"), "the footer carries no reference");
+  // only the two brackets are coloured: between them stands the ayah, untouched
+  assert.equal(card.match(/<div class="v">(.*?)<\/div>/)[1], `<span class="br">﴿</span>${text}<span class="br">﴾</span>`);
+  assert.ok(!frame("ar").includes("سورة"), "the frame carries no reference");
 });
 
 test("long ayat: the card grows, the reference stays on one line, nothing reaches the footer", async () => {
@@ -412,8 +420,11 @@ test("long ayat: the card grows, the reference stays on one line, nothing reache
   // the card stops 60 px above the footer, so the reference line can never be drawn over it
   assert.ok(g.CARD_BOTTOM_LIMIT < g.FOOTER_TOP, "the card's lowest point stays above the footer");
   assert.ok(g.FOOTER_TOP - g.CARD_BOTTOM_LIMIT >= 40, "and leaves it room to breathe");
-  // a long ayah starts higher, but never under Facebook's top overlay
-  assert.ok(g.CARD_MIN_TOP > 270, "the card never starts under the top overlay");
+  // a long ayah starts higher, but the logo stays clear, and the logo itself is below Facebook's top overlay
+  assert.ok(g.BRAND_TOP >= 270, "the logo is not under the top overlay");
+  assert.ok(g.CARD_MIN_TOP > g.BRAND_TOP + g.BRAND_HEIGHT, "the card never reaches the logo");
+  const { TEXT_TOPS } = await import("../tools/reels-studio/scenes.mjs");
+  assert.ok(TEXT_TOPS.every((t) => t >= g.CARD_MIN_TOP), "no Reel starts its text in the logo's place");
   // the reference shrinks to stay on one line, and the floor stays readable
   assert.ok(g.REF_FONT_FLOOR >= 18 && g.REF_FONT_FLOOR < g.REF_FONT_START);
   // the card keeps its old height as a minimum, so a short ayah does not move
